@@ -80,6 +80,12 @@ CSV_PATH = V3 / "dse" / "results" / "attn_vtr_results.csv"     # regenerated in 
 FC_CSV_PATH = V3 / "dse" / "results" / "fc_vtr_results.csv"      # the same; v2's FC rows are simulator/tests/ref/vtr_results.csv
 RUN_LOG = V3 / "work" / "dse" / "vtr_dse.log"
 SEEDS = (11, 13, 17)
+# Builds whose Fmax counts picked seeds instead of every seed that routed: name -> (the seeds, the rule) (LEDGER
+# decisions of 2026-10-26; the other routed seeds are noted "routed, not counted").
+SEED_PICK: dict = {
+    "fc_2048x256_512x64": ((11, 31, 47), "the pick is seed 11 and the first two of the 15 prime seeds run in parallel "
+                                         "to finish routing"),
+}
 TOOLS = dict(flow=smoke.VTR_ROOT / "vtr_flow" / "scripts" / "run_vtr_flow.py", python=smoke.VTR_ROOT / ".venv" / "bin" /
              "python", vpr=smoke.VTR_ROOT / "vpr" / "vpr")
 FLOW_OK = re.compile(r"\sOK \(took ([\d.]+) seconds")   # run_vtr_flow.py's success line ("<arch>/<top>\t\tOK (took ..")
@@ -389,7 +395,10 @@ def seed_result(b: Build, seed: int) -> tuple:
     sd = b.dir / f"s{seed}"
     m = FLOW_OK.search(_read(sd / "flow.log"))
     if not m:
-        return None, "not run" if not sd.exists() else "VPR not finished OK"
+        if not sd.exists():
+            return None, "not run"
+        return None, (f"unroutable at channel width {smoke.ROUTE_CHAN_WIDTH}"
+                      if "unroutable with a channel width" in _read(sd / "vpr.out") else "VPR not finished OK")
     try:
         log = find_vpr_log(sd)
         _, fmax = parse_metrics(log)
@@ -412,6 +421,12 @@ FIELDS = ["shape", "n", "d_model", "d", "config", "R", "C", *MAP_KEYS, *_RESULT_
 # the FC table keeps the columns of v2's FC rows that area.vtrTable reads (config, family, M, K, N, ok, fmax_mhz, clb,
 # memory, wc, seeds, top, run_dir)
 FC_FIELDS = ["config", "family", "M", "K", "N", "R", "C", "ROWS_USED", "COLS_USED", *_RESULT_FIELDS, "run_dir", "note"]
+
+
+def seeds_of(b: Build) -> list:
+    """The seed set, then the seeds beyond it that have a folder in the build's (run for one build: LEDGER 2026-10-26)."""
+    return [*SEEDS, *sorted(int(d.name[1:]) for d in b.dir.glob("s[0-9]*")
+                            if d.is_dir() and d.name[1:].isdigit() and int(d.name[1:]) not in SEEDS)]
 
 
 def build_row(b: Build) -> dict:
@@ -442,15 +457,21 @@ def build_row(b: Build) -> dict:
         row["note"] = "not synthesized" if not sl else "synthesis not finished OK"
         return row
     good, notes, ran = [], [], []
-    for s in SEEDS:
+    pick, rule = SEED_PICK.get(b.name, (None, ""))
+    for s in seeds_of(b):
         r, why = seed_result(b, s)
         if r is not None:
             ran.append(r)
-            row[f"fmax_s{s}"] = r["fmax"]
-        if r is not None and not why:
+            if s in SEEDS:
+                row[f"fmax_s{s}"] = r["fmax"]
+        if r is not None and not why and pick is not None and s not in pick:
+            notes.append(f"s{s}: routed, not counted: {rule}")
+        elif r is not None and not why:
             good.append((s, r))
         else:
             notes.append(f"s{s}: {why}")
+    if any(s not in SEEDS for s, _ in good):
+        notes.append("seeds beyond the set counted: " + ";".join(str(s) for s, _ in good if s not in SEEDS))
     row.update(seeds=";".join(str(s) for s, _ in good), note="; ".join(notes),
                vpr_s=max(r["vpr_s"] for r in ran) if ran else "",
                peak_gib_vpr=max((r["peak"] for r in ran if r["peak"]), default=""))
@@ -740,6 +761,8 @@ Path("vpr_stdout.log").write_text(
     f"Final critical path delay (least slack): {1000 / fm:.3f} ns, Fmax: {fm} MHz\nclk to clk CPD: {1000 / fm:.3f} ns "
     f"({fm} MHz)\nResource usage...\n" + "".join(f"\tNetlist\n\t\t{n}\tblocks of type: {t}\n\tArchitecture\n"
                                                  f"\t\t99999\tblocks of type: {t}\n" for t, n in v["res"].items()) + "\n")
+if v.get("unroutable"):
+    print("Routing failed.\nCircuit is unroutable with a channel width factor of 300.")
 sys.exit(v.get("rc", 0))
 '''
 

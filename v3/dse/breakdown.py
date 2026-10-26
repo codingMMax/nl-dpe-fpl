@@ -14,7 +14,7 @@
 How a split is summarized over a family's shapes (user, 2026-10-17): attention takes the geometric mean of each
 share over its 6 shapes; FC takes the share of the total summed over its 4 shapes, because several FC builds have no
 memory block and no CLB add, and a geometric mean of a share that is 0 on one shape is 0.
-Inputs: dse/data.py (the 48 priced attention builds, the 32 FC rows).
+Inputs: dse/data.py (the priced attention builds and FC rows of the design space, dse/space.py).
 Usage: python3 v3/dse/breakdown.py          # dse/results/breakdown.json; the split tables and the means on stdout
 """
 from __future__ import annotations
@@ -130,13 +130,9 @@ def main() -> int:
     for name, n, dm, d in SHAPES:
         for R, C in CONFIGS:
             T, end = projectionsEnd(n, dm, d, R, C)
-            res["projections"].append(dict(shape=name, n=n, d_model=dm, config=f"{R}x{C}", cycles=T, end=end,
-                                           stream=n * max(-(-min(dm, R) // 5) + 8, -(-8 * C // 40) + 1),
-                                           core_floor=n * n // 5))     # a copy's row period: the X load or the drain
-            # (stream, core_floor: the pre-bit-plane closed forms of the 2026-10-16 run; stage 5 replaces them)
-    shares = [p["end"] / p["cycles"] for p in res["projections"]]
-    res["projection_share"] = dict(median=st.median(shares), min=min(shares), max=max(shares),
-                                   stream_max_diff=max(abs(p["end"] - p["stream"]) for p in res["projections"]))
+            res["projections"].append(dict(shape=name, n=n, d_model=dm, config=f"{R}x{C}", cycles=T, end=end))
+    shares = [p["end"] / p["cycles"] for p in res["projections"]]        # from the simulator's events, no closed form
+    res["projection_share"] = dict(median=st.median(shares), min=min(shares), max=max(shares))
     (RESULTS / "breakdown.json").write_text(json.dumps(res, indent=1) + "\n")
     for family in ("fc", "attention"):
         printSplit(res, family, "area_split", AREA_PARTS)
@@ -148,9 +144,7 @@ def main() -> int:
                   f"{o['fmax_mhz']:6.1f} {o['passes']:8.0f} {o['pass_price_pj']:8.2f}  ({o['pass_price_full_pj']:7.2f})")
     ps = res["projection_share"]
     print(f"attention: projections end at {100*ps['median']:.0f} % of the cycles (median; {100*ps['min']:.0f}-"
-          f"{100*ps['max']:.0f} %), = n x max(ceil(min(d_m, R)/5) + 8, ceil(8C/40) + 1) within "
-          f"{ps['stream_max_diff']} cycles -> "
-          f"{RESULTS / 'breakdown.json'}")
+          f"{100*ps['max']:.0f} %) -> {RESULTS / 'breakdown.json'}")
     return 0
 
 

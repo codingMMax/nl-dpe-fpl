@@ -3,8 +3,11 @@
 status report to work/dse/vtr_dse_status.log (follow it with `tail -f v3/work/dse/vtr_dse_status.log`), and a final
 report with every build's result when the driver exits. It only reads; it never starts, stops or changes a run.
 
-A report has: what finished (builds with all three seeds counted, syntheses, VPR seeds; the latest builds' Fmax, CLB,
-memory, crossbars), what runs now (syntheses in Parmys or in ABC, VPRs: from the driver's process tree), what waits,
+A report has: what finished (builds with all three seeds counted, per family; syntheses, VPR seeds; the latest builds'
+Fmax, CLB, memory, crossbars), what runs now (syntheses in Parmys or in ABC, VPRs: from the driver's process tree),
+what waits, the remaining builds one by one with the state of their stages read from their run folders (dse_resume:
+ABC or Parmys running and for how long, seeds counted / running / waiting at the gate / pending / killed /
+unroutable, a resume tool's VPR, a build complete in its folder whose table row is still another folder's),
 the failures (from the run log since the driver started), memory-gate waits, the machine (memory available, our
 processes' memory, disk), and an end estimate for each running ABC from its netlist size [estimate]:
 ABC hours = 3.58 x (netlist MB / 99.4)^2.24 (fitted on the head smoke, 99.4 MB -> 3.58 h, and the driver test's
@@ -30,6 +33,7 @@ V3 = HERE.parent
 sys.path.insert(0, str(V3))
 sys.path.insert(0, str(HERE))
 import vtr_dse as D  # noqa: E402
+import dse_resume as RS  # noqa: E402  (the stage states of a run folder, read from its files)
 
 STATUS = V3 / "work" / "dse" / "vtr_dse_status.log"
 ABC_REF_MB, ABC_REF_H, ABC_EXP = 99.4, 3.58, 2.24
@@ -157,7 +161,105 @@ def _size_gb(dirs) -> float:
     return tot / 1e9
 
 
-def report(pid: int, t0: float, n: int, final: bool, csv_path: Path = D.CSV_PATH, run_log: Path = D.RUN_LOG) -> str:
+def _age(p: Path) -> str:
+    try:
+        return _hms(time.time() - p.stat().st_mtime)
+    except OSError:
+        return "?"
+
+
+def proc_age(cwd: Path) -> str:
+    """How long the process working in `cwd` has run (the youngest, from /proc), or "?" when none does: a seed's flow.log
+    is reset when the driver queues the seed, before its wait at the memory gate, so the file's age overstates a run."""
+    try:
+        target = str(cwd.resolve())
+    except OSError:
+        return "?"
+    boot = next(float(x.split()[1]) for x in open("/proc/stat") if x.startswith("btime"))
+    ages = []
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit():
+            continue
+        try:
+            if os.readlink(d / "cwd") != target:
+                continue
+            start = int((d / "stat").read_text().rsplit(")", 1)[1].split()[19]) / os.sysconf("SC_CLK_TCK")
+            ages.append(time.time() - (boot + start))
+        except (OSError, IndexError, ValueError):
+            continue
+    return _hms(min(ages)) if ages else "?"
+
+
+def remaining_lines(builds: list, complete: list, rows: dict, out: Path, tree: list, driver_alive: bool,
+                    cap: int = 40) -> list:
+    """One line per build without three counted seeds, its state read from its newest run folder (dse_resume): the
+    synthesis stage and its age, each seed counted / running (and by whom) / waiting at the gate / pending / killed /
+    unroutable / failed, or complete in its folder with the table's row still another folder's (merge pending)."""
+    done = {r["build"] for r in complete}
+    remaining = [b for b in builds if b.name not in done]
+    if not remaining:
+        return []
+    state = {r[0].name: r for r in RS.scan(out, builds) if r[0].current}
+    driver_vpr = set()
+    for (_, comm, _, cwd, _) in tree:
+        if comm == "vpr":
+            try:
+                driver_vpr.add(Path(cwd).resolve())
+            except OSError:
+                pass
+    L = [f"remaining ({len(remaining)} builds without three counted seeds):"]
+    for b in remaining[:cap]:
+        r = state.get(b.name)
+        if r is None:
+            txt = "no folder yet"
+        else:
+            fb, es, ss, seeds = r
+            sd = fb.dir / "synth"
+            if es[0] != "OK":
+                txt = f"elaboration {es[0]}" + (f" ({es[1]})" if es[1] else "")
+            elif ss[0] == "running":
+                net = sd / f"{fb.top}.parmys.blif"
+                txt = (f"synthesis: ABC running for {_age(net)}" if net.is_file()
+                       else f"synthesis: Parmys running for {_age(fb.dir / 'synth.log')}")
+            elif ss[0] != "OK":
+                txt = {"not run": "synthesis pending", "ABC missing": f"synthesis stopped after Parmys ({ss[1]})",
+                       "Parmys failed": f"synthesis failed ({ss[1]})"}.get(ss[0], f"synthesis {ss[0]} ({ss[1]})")
+            elif all(st == "OK" for st, _ in seeds.values()):
+                row = rows.get(b.name, {})
+                txt = (f"complete in folder {fb.digest}"
+                       + (f"; the table's row is folder {row['hash']}'s" if row.get("hash") and row["hash"] != fb.digest
+                          else "; not in the table yet") + ": merge pending")
+            else:
+                parts = []
+                for s, (st, evd) in seeds.items():
+                    sdir = fb.dir / f"s{s}"
+                    if st == "OK":
+                        parts.append(f"s{s} counted")
+                    elif st == "OK, not counted":
+                        parts.append(f"s{s} not counted ({evd})")
+                    elif st == "running":
+                        who = "" if sdir.resolve() in driver_vpr else ", resume tool"
+                        parts.append(f"s{s} running for {proc_age(sdir)}{who}")
+                    elif st == "unfinished":
+                        parts.append(f"s{s} waiting at the gate" if driver_alive else f"s{s} unfinished")
+                    elif st == "not run":
+                        parts.append(f"s{s} pending")
+                    else:
+                        parts.append(f"s{s} {st}" + (f" ({evd})" if evd else ""))
+                txt = ", ".join(parts)
+        L.append(f"  {b.label:28s} {txt}")
+    if len(remaining) > cap:
+        L.append(f"  ... and {len(remaining) - cap} more")
+    return L
+
+
+def _name(r: dict) -> str:
+    """A row's shape: the attention table's `shape`, or FC-KxN for the FC table (2026-10-25)."""
+    return r.get("shape") or f"FC-{r.get('K')}x{r.get('N')}"
+
+
+def report(pid: int, t0: float, n: int, final: bool, csv_path: Path = D.CSV_PATH, run_log: Path = D.RUN_LOG,
+           fc_csv_path: Path = D.FC_CSV_PATH, out: Path = D.OUT) -> str:
     builds = D.all_builds()
     by_dir = {b.dir.name: b for b in builds}
     ev = run_events(_since(run_log, t0))
@@ -166,15 +268,21 @@ def report(pid: int, t0: float, n: int, final: bool, csv_path: Path = D.CSV_PATH
     L.append(f"driver: {'running' if alive(pid) else 'ended'}, pid {pid}; run log {D._rel(run_log)}; "
              f"every event: tail -f {D._rel(run_log)}")
     rows = {}
-    if csv_path.is_file():
-        with open(csv_path, newline="") as f:
-            rows = {r["build"]: r for r in csv.DictReader(f)}
+    for path in (csv_path, fc_csv_path):                # both tables: the attention and the FC builds (2026-10-25)
+        if path.is_file():
+            with open(path, newline="") as f:
+                rows.update({r["build"]: r for r in csv.DictReader(f)})
     cur = [rows.get(b.name, {}) for b in builds]
-    cur = [r for r, b in zip(cur, builds) if r.get("hash") == b.digest[:12]]       # lines of the current circuit
-    complete = [r for r in cur if r.get("ok") == "1" and r.get("seeds") == "11;13;17"]
+    # lines of the current circuit, or of a run whose folder is still there (an RTL fix during a run changes the
+    # current hash of every build that contains the edited module; the running driver keeps its old hashes, 2026-10-24)
+    cur = [r for r, b in zip(cur, builds)
+           if r.get("hash") == b.digest[:12] or (r.get("dir") and (V3.parent / r["dir"]).is_dir())]
+    complete = [r for r in cur if r.get("ok") == "1" and len([x for x in r.get("seeds", "").split(";") if x]) >= 3]
     synth_done = len(ev["synth_ok"]) + len(ev["synth_cached"])
     vpr_done = len(ev["vpr_ok"]) + len(ev["vpr_fail"])
-    L.append(f"done: {len(complete)} / {len(builds)} builds complete (3 seeds counted) | syntheses {synth_done} / "
+    n_fc, c_fc = sum(1 for b in builds if b.family == "fc"), sum(1 for r in complete if not r.get("shape"))
+    L.append(f"done: {len(complete)} / {len(builds)} builds complete (3 seeds counted: {len(complete) - c_fc} / "
+             f"{len(builds) - n_fc} attention, {c_fc} / {n_fc} FC) | syntheses {synth_done} / "
              f"{len(builds)} | VPR seeds {vpr_done + len(ev['vpr_skip'])} / {3 * len(builds)} (this run {vpr_done}, "
              f"skipped as finished "
              f"{len(ev['vpr_skip'])}, not counted {len(ev['not_counted'])})")
@@ -191,6 +299,7 @@ def report(pid: int, t0: float, n: int, final: bool, csv_path: Path = D.CSV_PATH
     queued = 3 * synth_done - len(ev["vpr_skip"])
     L.append(f"running: {len(parmys) + len(abc)} syntheses ({len(parmys)} in Parmys, {len(abc)} in ABC), {len(vpr)} VPR"
              f" | waiting: {max(0, wait_syn)} syntheses, {max(0, queued - len(ev['vpr_start']))} VPR seeds")
+    L += remaining_lines(builds, complete, rows, out, tree, alive(pid))
     fails = ev["synth_fail"] + ev["vpr_fail"] + ev["not_counted"] + ev["errors"] + ev["elab_fail"]
     L.append("failures: " + ("none" if not fails else f"{len(fails)}"))
     L += [f"  {x[:200]}" for x in fails[-10:]]
@@ -199,7 +308,7 @@ def report(pid: int, t0: float, n: int, final: bool, csv_path: Path = D.CSV_PATH
     if complete and not final:
         L.append("latest complete builds (CSV order):")
         for r in complete[-5:]:
-            L.append(f"  {r['shape']}@{r['config']:<9} Fmax {r['fmax_mhz']} MHz ({r['fmax_s11']} / {r['fmax_s13']} / "
+            L.append(f"  {_name(r)}@{r['config']:<9} Fmax {r['fmax_mhz']} MHz ({r['fmax_s11']} / {r['fmax_s13']} / "
                      f"{r['fmax_s17']})  clb {r['clb']}  memory {r['memory']}/{r['mem_blocks_model']}  "
                      f"wc {r['wc']}/{r['expected_wc']}")
     mem = D.mem_available_gib()
@@ -236,7 +345,7 @@ def report(pid: int, t0: float, n: int, final: bool, csv_path: Path = D.CSV_PATH
         L.append(f"driver's last line: {ev['exit'] or 'none (ended without its summary line)'}")
         L.append("every build (CSV, current circuit):")
         for r in cur:
-            L.append(f"  {r['shape']}@{r['config']:<9} ok {r['ok']}  Fmax {r['fmax_mhz'] or '-':>8} MHz  clb "
+            L.append(f"  {_name(r)}@{r['config']:<9} ok {r['ok']}  Fmax {r['fmax_mhz'] or '-':>8} MHz  clb "
                      f"{r['clb'] or '-':>6}  memory {r['memory'] or '-'}/{r['mem_blocks_model']}  wc {r['wc'] or '-'}/"
                      f"{r['expected_wc']}  seeds {r['seeds'] or '-'}" + (f"  note: {r['note']}" if r['note'] else ""))
     return "\n".join(x for x in L if x) + "\n"
@@ -278,11 +387,15 @@ def self_test() -> int:
         fails.append("_wall h:mm:ss")
     td = Path(tempfile.mkdtemp(prefix="watch_", dir=V3 / "work" / "tmp"))
     (td / "run.log").write_text("\n".join(log) + "\n")
+    (td / "out").mkdir()
     try:
         rep = report(2 ** 22 + 12345, time.mktime(time.strptime("2026-10-15 19:59:59", "%Y-%m-%d %H:%M:%S")), 1,
-                     True, csv_path=td / "none.csv", run_log=td / "run.log")
+                     True, csv_path=td / "none.csv", run_log=td / "run.log", fc_csv_path=td / "none_fc.csv",
+                     out=td / "out")
         if not ("FINAL report" in rep and "driver: ended" in rep and "failures: 4" in rep and "exit 1" in rep
-                and "syntheses finished: 1, median 1 h 00 min" in rep and "VPR seeds finished: 2" in rep):
+                and "syntheses finished: 1, median 1 h 00 min" in rep and "VPR seeds finished: 2" in rep
+                and "0 / 54 attention, 0 / 36 FC" in rep and "remaining (90 builds" in rep
+                and rep.count("no folder yet") == 40 and "... and 50 more" in rep):
             fails.append(f"report on a finished driver:\n{rep}")
     except Exception as e:  # noqa: BLE001
         fails.append(f"report raised {e!r}")

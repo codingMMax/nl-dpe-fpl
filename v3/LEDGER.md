@@ -5,6 +5,59 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
 
 ## Status
 
+- **2026-10-26 14:50, FC-2048x256@512×64 has its three seeds: 11, 31 and 47, Fmax 272.4 MHz** (was seed 11 alone,
+  290.9). The 15 primes 29–89 ran in parallel (14:20–14:37): 5 routed (29, 31, 41, 47, 67), 10 unroutable at
+  W = 300; with seeds 11–23, 6 of 20 route. Your pick, set before the results: seed 11 + the first two routed seeds
+  to finish (31 after 63 s, 47 after 79 s); 29, 41 and 67 are noted "routed, not counted" (`vtr_dse.SEED_PICK`).
+  The mean of all six routed seeds would be 274.7 MHz. No rank or front moves: 512×64's FC $G_D$ +1.7 %, its FC ADP
+  0.135 → 0.138 (still 4th), its cross-family distance 0.3827 → 0.3835 (still 1st, 1.6 % ahead of 256×64), FC
+  EDAP 0.031 → 0.032 (still 3rd). Both pages republished (ADP version 22, EDAP version 4). Open: the write-up of
+  `experiment.md` §8–9, the commit (27 (h)).
+- **2026-10-26 12:15, the two extra seeds of FC-2048x256@512×64 are unroutable too** (your decision: "route two other
+  seeds for this build only"). Seeds 19 and 23 ended "unroutable with a channel width factor of 300" (25 and 13
+  overused nodes, 5 min each), as 13 and 17 had: the build routes on 1 of 5 seeds. Its row keeps seed 11 alone
+  (290.9 MHz, `ok` 1, the note naming the four unroutable seeds); the results do not move (`run_all.sh`: the priced
+  tables, rankings and every figure but `edap/dse_fc.png` byte-identical). Both pages now say which build has fewer
+  than three seeds instead of "the mean of the three seeds" everywhere, republished (ADP version 21, EDAP version 3).
+  `dse_resume.py` had logged the two failures as "VPR exit 2" and never put them in the failures log: fixed, with a
+  self-test case. Open for you: 27 (f) (keep the one-seed Fmax, or another way), the write-up of `experiment.md` §8–9,
+  the commit (27 (h)).
+- **2026-10-26 08:20, THE DSE RESULTS OF THE BIT-PLANE RTL ARE PRICED AND EVALUATED** (your order: everything in first;
+  the last seed, BERT-base@256×256 s13, was redone at 08:11, 72.0 MHz). `run_all.sh` on the complete tables: 36 FC and
+  54 attention rows priced, `check_energy` ALL PASS, rankings, breakdown, config tables (self-test 241 checks), figures,
+  both pages (`dse/results/adp/dse_results.html`, `edap/`). FC (36 builds): the front is 512×256 alone ($G_A$ 0.16, $G_D$ 0.47, $G_E$ 0.20); by ADP then 512×128 (0.107), 256×256
+  (0.123), 512×64 (0.135), 256×128 (0.140), 256×64 (0.191), 128×128 (0.345), 128×64 (0.392), 64×64 (1.0). Every FC build
+  is one pass of 19–24 cycles; Fmax runs from 226 MHz (64×64, 60 crossbars) to 414 MHz (512×256, 2), near the crossbar
+  block's 450.6 MHz ceiling for the small tilings. Attention (54 builds): the front is 128×64 → 256×64 → 512×64 →
+  256×128 → 512×256; by $G_{ADP}$ 128×64 (0.332), 256×64 (0.339), 512×64 (0.358), 64×64 (0.364), then the C = 128
+  configs (0.48–0.54) and the C = 256 configs (0.92–1.0) (corrected 2026-10-26 15:30: the figures first written
+  here, 0.249 ... 0.75, were $G_A \cdot G_D$, not $G_{ADP}$; the order is the same). The head's cycles fall with I (6.3k at C = 64, 4.3k at 128, 3.3k at
+  256) while its area rises with it (14.6k, 26–28.5k, 51–55k CLB) and Fmax falls (103–113, 96–101, 78–82 MHz). Across
+  the families (ADP) the front is 512×64 → 256×64 → 128×64 → 512×128 → 512×256; closest to the origin 512×64 (d 0.383)
+  and 256×64 (0.390), then 256×128 (0.504) and 128×64 (0.514). Energy: attention $G_E$ 0.76 at 128×64 up to 1.0 at
+  256×256; FC 0.19 at 512×128. VPR packs fewer memory blocks than the model on 53 of 54 attention builds (−16 to 0 %).
+  Critical path (attention): DPE compute 44–66 % of the cycles; by module the QK farm leads at C = 64 (55–56 %), the
+  accumulator at C = 128 (47 %), the projections at C = 256 (50 %); the projections end at 40 % of the cycles (median).
+  Against the previous head (the 2026-10-16 run re-priced on 2026-10-22: FC front 512×256 → … → 128×64, attention
+  front 128×64 alone, cross front 128×64 and 256×128): FC collapses to one dominant config, attention's front widens to
+  five because the bit-plane head gets faster with I, and the cross front moves to 512×64 / 256×64. Open for you: the
+  FC build with one routed seed (27 (f)), the memory-block tolerance (27 (a')), the write-up of `experiment.md` §8–9
+  and CLAUDE.md's result lines (updated with these numbers), the pages' publishing, the commit (27 (h)).
+- **2026-10-26 01:55, the DSE VTR sweep is over: 52 h 28 min, 90 builds, exit 1 for the recorded failures (two unroutable
+  FC seeds, three killed seeds).** 88 syntheses in the run plus the two fixed JetFormer-150P builds (merged into the
+  table at 02:00: 85.5 and 90.7 MHz, every step skipped); 266 VPR seeds in the run plus 6 of the fix run and 2 redone.
+  The attention table has 53 of 54 builds with three seeds; BERT-base@256×256's killed seed 13 is being redone by the
+  queued `dse_resume.py` (VPR since 01:55, about 4 h). The FC table has 35 of 36 with three seeds, FC-2048x256@512×64 with
+  one (27 (f)). Then, and only then (your order of 2026-10-25): `dse_resume.py --scan`, `bash v3/dse/run_all.sh`, the
+  write-up (log entries of 18:30 and the one to come).
+- **2026-10-25 18:30, the results pipeline is ready for the sweep's tables (you: after the VTR results "we just need to
+  invoke the simulator ... then plot").** `run_all.sh` ran end to end on a scratch copy of today's tables
+  (`DSE_RESULTS=v3/work/tmp/stage5/results`, three 256×256 heads filled with placeholders): priced rows, the energy check
+  (ALL PASS on the regenerated rows), rankings, breakdown, config tables (self-test 241 checks), figures, both pages. The
+  page's asserted claims about the 2026-10-16 data and its pre-bit-plane prose are now computed from the data; the
+  breakdown's closed forms left; the config table's FC closed form follows the bit-plane pass. When the driver exits:
+  the merge of the two fixed rows, `dse_resume.py --scan`, `bash v3/dse/run_all.sh` (a minute), then the write-up
+  (`experiment.md` §8–9, the page's narrative) and the commit (log entry of 18:30).
 - **2026-10-23 23:10, the sweep's two Parmys failures (JetFormer-150P at 256×256 and 512×256) are fixed in the RTL and
   re-run (your go: "fix it and rerun the JetFormer two failing case only").** Cause: the accumulator's `so_mem` at
   $W = \lceil P_{oc}/N_{OC} \rceil = 1$ is a one-word array, a depth-1 memory to synthesis, which Parmys does not map;
@@ -13,14 +66,15 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
   Gates: twins, lint, head params, F2 10/10 (+ `testSoAtW1`), the driver self-test, equivalence re-frozen as
   `ref_2026-10-23_w1`, GATE 2 of the accumulator 20/20 (corpus `work/corpus/w1/acc_64x64`), and a structural proof
   that a $W \ge 2$ build's Parmys netlist is unchanged, so the other 52 attention results stand (log below). The
-  re-run: driver pid 3471614 (`work/dse/vtr_dse_fix.pid`), log `work/dse/vtr_dse_fix.log`, its CSVs in
-  `work/tmp/fix/` until both drivers exit, then the one merge command of Needs you 27 (e).
+  re-run finished 2026-10-24 12:39 (0 errors): JetFormer-150P@256×256 85.5 MHz, 35,054 CLB, memory 344/387;
+  @512×256 90.7 MHz, 32,266 CLB, 342/387; both wc 114/114 (log `work/dse/vtr_dse_fix.log`). Their rows wait in
+  `work/tmp/fix/attn.csv` for the one merge command of Needs you 27 (e) after the sweep's driver exits.
 - **2026-10-23 21:26, stage 4 runs: the DSE VTR sweep of the 90 builds (54 attention + 36 FC), seeds 11, 13, 17, 48
   workers (your launch).** Your `python3 v3/dse/vtr_dse.py --seeds 11,13,17 --jobs 48` of 21:23 ran in the terminal's
   foreground and ended with the interrupt (its 48 elaboration processes with it); the same command was relaunched at
   21:26 in its own session: driver pid 3407780 (`work/dse/vtr_dse.pid`), every event `work/dse/vtr_dse.log`, stdout
-  `work/dse/vtr_dse_full.out`; watcher `dse/dse_watch.py` pid 3408988 (`work/dse/dse_watch.pid`), a report every
-  90 min appended to `work/dse/vtr_dse_status.log`. The tables `dse/results/attn_vtr_results.csv` and
+  `work/dse/vtr_dse_full.out`; watcher `dse/dse_watch.py` pid 4029079 since 2026-10-24 14:45 (pid 3408988 before;
+  `work/dse/dse_watch.pid`), a report every 90 min appended to `work/dse/vtr_dse_status.log`. The tables `dse/results/attn_vtr_results.csv` and
   `fc_vtr_results.csv` fill in place as builds finish; the folders are `work/vtr/dse/<build>_<hash12>/`. To stop: kill
   the driver by its pid, then its tools (their pids are in the run log); to resume: the same command (finished steps
   are skipped). Estimate: 1–2 days wall, set by the twelve $I = 256$ builds. The elaboration verdict of the 90 builds
@@ -169,6 +223,9 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
 | 2026-10-23 | **Held design choices of the bit-plane RTL:** 2 $\log P$ slots (`LP_CAP`, PV `A_SLOTS`); the accumulator's LOG feed at $I/8$ lanes (`PRE_LOG` 17). | user (recommendations accepted) |
 | 2026-10-23 | **The 256×128 smoke of the trimmed RTL was stopped** (1 h 16 min in ABC, no result; "stop the run ... to do a fast evaluation"), and the DIMM is revised before any further smoke. **The small sizes:** 64×64 for the functional check of the adder branch (its arch XML is a `vtr/gen_arch.py` `SMOKE` point); **128×64** for the functional check of the crossbar-add branch and for the smokes (the smallest array with $R \ge 2C$, the same $I$ as 64×64, the DSE's best attention config). | user |
 | 2026-10-23 | **One arch folder, one set of result files.** `vtr/arch/` holds the 9 row-parallel XMLs (`vtr/gen_arch.py`, templated from its own 128×64 member; `--check` regenerates all 9 byte-identically); v2's 12 XMLs leave the tree and the copy lock (the user's `git rm`; `git mv arch_rowpar arch`). The DSE sweep regenerates `dse/results/attn_vtr_results.csv` and `fc_vtr_results.csv` in place (a build's line replaced as it completes; lines of builds outside the run leave the table at the first write; v2's FC rows stay the regression reference in `simulator/tests/ref/`); the `*_vtr_bitplane.csv` files and the projection pages (`dse/results/projection/`, `compare/`, `projection.py`, `compare_page.py`) go. The pricing scripts take each row's mapping from the table (N_E), so the tables stay self-consistent whichever run they hold. | user ("creating a new separate folder/paths make our experiment very inconsistent") |
+| 2026-10-26 | **VPR's counts are the reference; the simulator's memory prediction is an estimate, not a gate.** The area counts VPR's CLBs, crossbar tiles and memory blocks; the model's block prediction (below VPR's count on 53 of 54 attention builds, by up to 16 %) is reported beside it and sets no flag. The ±5 % tolerance proposal of 2026-10-23 is dropped. | user ("we use VPR results as the reference. our simulator is only a estimate not the golden value") |
+| 2026-10-26 | **FC-2048x256@512×64 is measured on seeds 11, 19 and 23:** seeds 13 and 17 are unroutable at channel width 300 (the only such build of the 90), so two other seeds replace them for this build alone; the method's seed set stays 11 / 13 / 17 everywhere else, and the row says so. **Outcome (11:59): seeds 19 and 23 are unroutable too; the row keeps seed 11 alone, flagged** (log 12:15; Needs you 27 (f)); superseded by the next row. | user ("route two other seeds for this build only") |
+| 2026-10-26 | **FC-2048x256@512×64: Fmax = the mean of seed 11 and the first two of 15 more seeds to finish routing.** The primes 29–89 ran in parallel (VPR alone on the build's netlist, W = 300); the first two routed seeds to finish were 31 and 47, so the row counts 11, 31 and 47 (272.4 MHz). The other routed seeds (29, 41, 67) are noted "routed, not counted", the unroutable ones by name; the pages say so (`data.seedExceptions`). `vtr_dse.SEED_PICK` holds the pick. Chosen before the results (alternatives offered: the first two in prime order, every routed seed, the three highest Fmax). | user ("spawn all the primes seeds and collect the fastest 3 seeds results"; "11 + first 2 to finish") |
 | 2026-10-23 | **64×64 joins the design space: 9 configs,** $R \in \{64, 128, 256, 512\}$, $C \le R$ (54 attention + 36 FC builds, 90 in the sweep). It is also the functional-validation size, so the square-array branch of the DIMM (the adders in logic) gets measured by the sweep itself. Reverses the 2026-10-22 decision that kept it validation-only. | user ("space.py does not have the 64x64 case ... you missed the key case") |
 | 2026-10-23 | **The crossbar port's traffic is priced on the row-parallel interface:** the port is $R$ bits in and $C$ bits out per cycle, so a pass moves $P$ planes of the rows in use in and $P$ planes of every column out, priced per bit (`nl_dpe.json` `port`, `energy_pj_per_bit` 0.0012375 = the block-RAM access price per bit of its 40-bit port, so the term is continuous with the pre-bit-plane 40-bit words without their rounding). `port_width_bits` 40 is gone from the compute tile; `nl_dpe.json` leaves the copy lock (FORKED; sha256 of the verbatim copy 64e32f350f0b1f891448a7bb39df141ccfc015fc34f11ef58fa7801b1b12f4f4). Over the 48 builds e_total moves −0.07 % to −0.14 % (traffic −1.0 to −1.7 %; 4.7–8.4 % of the head's energy). `nOcFloor` stays held (a mapping-derived parameter: the mapping does not change). | user ("we need to fix the port_width_bits ... input bits equal to R bits per cycle and output bits equal to C bits per cycle") |
 | 2026-10-23 | **The crossbar tile's data pins are not swappable after all** (`equivalent="none"` on both input ports; the morning's `full` on the R data pins is dropped). The first VPR runs on the row-parallel XMLs (the QK and PV DIMM smokes at 128×64) routed successfully and then aborted in VPR's post-route pin fix-up: `vpr/src/pack/post_routing_pb_pin_fixup.cpp:559 find_mapped_equivalent_pb_pin_by_net: Assertion '1 == cnt' failed` (signal 6, exit 134), the step that rewrites the packed netlist for pins the router swapped. The legacy XMLs had no equivalence on this tile (a single 47-pin port, no attribute) and never ran that step. The fix stays on our side (the arch XML is our input; no VPR analysis): the router swaps no pins, the tile's area keeps charging the local input crossbar (pessimistic for us, not optimistic). The port split (data / control) stays. | user ("drop the equivalent full and rerun only the VTR smokes") |
@@ -339,15 +396,15 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
       same size; path #1 is 8.6 ns of wire into a PV B-memory read address (the same kind of path as the pre-bit-plane
       head's). The QK DIMM's path #1 is the slice popcount tree's wires (8.96 ns): one register inside the tree would
       about halve it, at +1 cycle of `OUT_LAT` (a spec change), if you want Fmax.
-    - (a') **The memory-block gate for stage 4:** VPR's packer lands within a few blocks of the model's prediction
+    - (a') (decided 2026-10-26: VPR is the reference, the prediction an estimate, no gate; decision row.) **The memory-block gate for stage 4:** VPR's packer lands within a few blocks of the model's prediction
       (QK 75 vs 72: three 64×128 memories took 8 blocks instead of ⌈128/20⌉ = 7; PV 224 = 224; the head 429 vs 442:
       73 memories packed of 75 elaborated, the rest trimmed widths). Proposal: the driver accepts VPR's count within
       ±5 % of the model (the elaboration's memory list stays an exact gate) instead of `equal`.
     - (a'') **The stale projection page** (artifact SyaqHcS817G89Uy7FR5j1N) carries $N_E = 2d$ and the adders in
       logic; it is superseded by stage 5's results rather than regenerated.
-    - (a'''') **`dse/check_energy.py`'s table check fails until stage 5:** the published tables carry the pre-2026-10-23
+    - (a'''') (resolved 2026-10-25: the check runs in `run_all.sh` again and passes on regenerated tables, log entry 18:30.) **`dse/check_energy.py`'s table check fails until stage 5:** the published tables carry the pre-2026-10-23
       traffic price; its price check (`--prices-only`) passes.
-    - (a''') **`run_all.sh` completes only after stage 5:** the published rows were priced by the pre-bit-plane model;
+    - (a''') (resolved 2026-10-25: the pipeline's pinned checks are data-derived; run it on complete VTR tables or via `DSE_RESULTS` on a scratch copy, log entry 18:30.) **`run_all.sh` completes only after stage 5:** the published rows were priced by the pre-bit-plane model;
       the current model regenerates different numbers and the results page's assertions fail (it happened once on
       2026-10-23 during the wording audit; the 24 tracked result files were restored from `HEAD`, byte-identical).
     - (b) (given 2026-10-23 21:23: you launched it yourself with `--jobs 48`; relaunched detached at 21:26 after the
@@ -377,6 +434,85 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
       hash, the two re-run builds the fixed one (`jetformer_150p_256x256_2822b0ffd19e`,
       `jetformer_150p_512x256_38443a5ea6c8`), the FC builds are unchanged (no accumulator in their circuit). **Never
       launch the driver bare on this design again:** it would redo the 54 attention builds under the new hash.
+    - (f) (decided and done 2026-10-26: seeds 11, 31 and 47, decision rows; the runs below.) **One FC build has a single counted seed:** FC-2048x256@512x64 (V = 4, H = 4, 16 crossbars of the 512-row
+      tile, 2,311 I/O pins: the 2,048 activation planes are pins in a standalone synthesis). Seeds 13 and 17 ended
+      "Circuit is unroutable with a channel width factor of 300" after 50 router iterations with 43 overused
+      routing nodes (0.003 %); seed 11 routed: 290.9 MHz, 94 CLB. The row carries `ok` 1, `seeds` 11 and the note.
+      Every other FC row (35) and every attention row so far has its three seeds. Your call for stage 5: keep the
+      one-seed Fmax as the row's value (flagged), or route two more seeds for this build only (minutes each, e.g.
+      19 and 23; a departure from the fixed seed set), or leave the build without an Fmax. A wider channel for one
+      build would break the fixed W = 300 of the method and is not proposed.
+      **Run 2026-10-26 11:48–11:59** (`dse_resume.py --rerun --only FC-2048x256@512x64 --seeds 19,23 --driver-pid 0`):
+      seed 19 unroutable after 335 s (25 overused nodes), seed 23 after 286 s (13), so 1 of 5 seeds routes (seed 11,
+      after 29 of the 50 router iterations); the build is at the edge of routability at W = 300 (13–43 overused nodes
+      on the four that fail). The table keeps seed 11's 290.9 MHz, flagged, and both pages name the build. **Open:**
+      keep it so (recommended: one shape of four at one config; a ±5 % Fmax change moves 512×64's FC $G_D$ by about
+      ±1.2 % and no front), or measure the build's minimum channel width on the failing seeds for the record (VPR's
+      search, minutes; the reported Fmax stays the W = 300 one), or relieve the routing in the RTL (every FC build
+      re-run; not proposed).
+      **Cause, as far as VPR's reports show (12:40; you: "are you sure it uses the same template or RTL source?"):**
+      the circuit is the template's: the 36 FC circuits carry one `gemm_top` body (= `ip/gemm/rtl/vtr/gemm_top.v`) and
+      one wrapper template (numbers only differ); every folder hash = circuit + the arch XML VPR read; VPR's netlist
+      statistics equal the V = 4 siblings' (1,803 FFs; 1,822 / 1,811 / 1,808 LUTs at C = 64 / 128 / 256). The channels
+      are not full: the routed seed's busiest channel holds 186 of 300 tracks, as its neighbours (FC-2048x256@256x64
+      176, FC-512x512@512x64 192). The failed seeds stall at 13–95 overloaded wires for ~40 passes (neighbours reach
+      0 in 10–14), and VPR's failure report puts those wires in one vertical column per seed (x = 38, 22, 54, 38), the
+      column of the tallest stack of crossbar tiles in VPR's placement (6–7 of the 2 × 9 tiles; the routed seed's
+      busiest channel is in its 6-stack too). The 75 × 75 chip (sized by the 2,311 pins) has 40 sites in 5 columns,
+      and the placer stacks the 16 tiles in the central ones. No other build stacks more than 4 of these tiles
+      (FC-512x512@512x64 and FC-256x512@512x64: 8 tiles on a 38 × 38 chip with 8 sites; FC-2048x256@512x128: 4, once
+      6 of its 3-wide tiles, routed); FC-2048x256@256x64 stacks 11–12 of its 2 × 5 tiles and routes. Why six stacked
+      2 × 9 tiles jam is inside VPR's routing graph (not analysed, the rule). Scripts `work/tmp/fc_route_table.py`,
+      `fc_chan_table.py`. Likely reading (consistent with every build compared, not proven): the 2-wide 512-row tile
+      puts the most input pins on each edge spot of the 9 tiles (519 over 22 spots, 23.6; a CLB side has 15, swappable
+      in groups of 15), the tile's data pins are not swappable (decision 2026-10-23), and each pin is reached from 45
+      of the 300 tracks beside it (Fc_in 0.15); a 6–7 tower of these tiles runs out of the tracks that reach its pins.
+      **More seeds, 2026-10-26 14:20 (you: "spawn all the primes seeds and collect the fastest 3 seeds results"; the
+      pick, asked before the results: seed 11 + the first two routed prime seeds to finish):** the 15 primes 29–89 run
+      in parallel, `work/tmp/par_seeds.py` (dse_resume's seed step per thread, the CSV and failures log under a lock),
+      pid 3991547 (`work/dse/par_seeds.pid`, own session), log `work/dse/dse_resume.log`. **Done 14:37:** 5 of 15
+      routed: 31 (63 s, 266.8 MHz), 47 (79 s, 259.5), 29 (81 s, 282.4), 41 (103 s, 274.3), 67 (178 s, 274.3); 10
+      unroutable (37, 43, 53, 59, 61, 71, 73, 79, 83, 89; 167–993 s). The row counts 11, 31 and 47: 272.4 MHz
+      (log 14:50).
+    - (g) **Two VPR seeds of the 512×256 heads were killed by the server's RAM watchdog** (your report: "Process
+      4169366 killed ... 4152374 killed ... consuming high RAM"): DeiT-T@512×256 seed 17 (exit 137 after 1 h 26 min,
+      peak 16.7 GiB) and BERT-Tiny@512×256 seed 13 (exit 137 after 1 h 27 min, 17.4 GiB), both NOT COUNTED. Cause: a
+      VPR of a 512×256 head (64k CLB, 216 crossbars) needs 17.6 GiB and 2.6 h per seed; the gate's VPR reserve is
+      1.25× the largest peak measured so far in the run, and before the first such seed finished it knew only 8–10 GiB
+      peaks, so it admitted seven VPRs at once (about 115 GiB with the ABCs) and the machine ran out. Since 21:00 the
+      reserve is 22 GiB (BERT-Tiny@512×256 seed 17: 17.58 GiB) and the gate holds 3–4 VPRs. Recovery after the sweep,
+      on your go, with the new tool `dse/dse_resume.py` (log entry of 21:30): `python3 v3/dse/dse_resume.py --rerun
+      --after-pid 3407780` runs the two seeds again in their existing folders (the netlists are there; a plain
+      `--build` rerun would re-synthesize 20 h under the new hash), one at a time once the sweep's driver has exited
+      and 40 GiB are free, about 2.6 h and 17.6 GiB each, and rewrites their rows. The unroutable FC seeds (27 (f))
+      are skipped by default (`--force` retries them). **Started 2026-10-25 09:48 on your go** ("can we start the two
+      killed seeds now?"), beside the running sweep since 61 GiB were free: `dse_resume.py --rerun --only
+      BERT-Tiny@512x256,DeiT-T@512x256`, pid 454723 (`work/dse/dse_resume.pid`), log `work/dse/dse_resume.log`; VPR
+      only, one seed at a time (BERT-Tiny seed 13 first, pid 454794), 3–8 h each at this contention [estimate].
+      **Done 16:33:** BERT-Tiny@512×256 seed 13 → 74.6 MHz (3 h 16 min, 18.0 GiB), DeiT-T@512×256 seed 17 → 75.1 MHz
+      (3 h 28 min, 17.9 GiB); both builds now have their three seeds in the table (79.7 and 70.6 MHz mean), `ok` 1,
+      "recovered" lines in `work/dse/dse_failures.log`.
+      **A third kill, 2026-10-25 17:18** (your report: "Process 654877 killed"): BERT-base@256×256 seed 13, exit 137
+      after 2 h 25 min at 18.0 GiB. The machine is shared: at 19:16 another user's eight Vivado jobs held 35 GiB beside
+      our four VPRs (68 GiB), 107 of 125 GiB used, 17 GiB available; the watchdog takes the largest processes, ours.
+      The gate holds the three waiting seeds (it needs 38 GiB available); the four running ones cannot be protected.
+      Recovery as before: `dse_resume.py --rerun --after-pid 3407780` once the driver has exited (VPR only, one seed at
+      a time, 40 GiB free). Also fixed: the watcher's "running for" of a seed came from its flow.log, which the driver
+      resets when it queues the seed, before the wait at the gate; it now comes from the process (restart, pid in
+      `work/dse/dse_watch.pid`).
+      **Queued 19:24 on your go** ("shall we re-launch the killed process?"): `dse_resume.py --rerun --after-pid
+      3407780`, pid 1530014 (`work/dse/dse_resume.pid`): it waits for the driver's exit and 40 GiB free, then redoes
+      every killed seed left (VPR only, one at a time) and writes the rows. Fixed first: the tool now re-reads each
+      stage's state after the wait, so a seed the driver finishes meanwhile is left alone (self-test case added).
+      **Order of the finish (you, 19:30): the full pricing and evaluation run only when every result is in, the redone
+      killed seeds included.** So: the driver exits → the queued resume tool redoes the killed seeds → the merge of
+      the two fixed rows and `dse_resume.py --scan` → `bash v3/dse/run_all.sh` → the write-up. No pricing on a
+      partial table. (Done 2026-10-26 08:20: the log entry of 08:20.)
+    - (h) **After the results (2026-10-26):** 27 (a') decided (VPR is the reference) and the two pages published
+      (https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR, https://claude.ai/artifact/Bav6WbouBVykbYQ2sMhN12; private).
+      Open: 27 (f) after the extra seeds (above); the write-up of `docs/experiment.md` §8–9 on the new results (the
+      pages' prose is already computed from the data); the commit of the results, the pipeline changes, the watcher
+      and the resume tool (45 files changed or new since `5a4d4a8`), and your push.
 
 ## Log
 
@@ -1847,4 +1983,149 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
   --csv work/tmp/fix/attn.csv --fc-csv work/tmp/fix/fc.csv --log work/dse/vtr_dse_fix.log`, detached, pid 3471614
   (`work/dse/vtr_dse_fix.pid`), stdout `work/dse/vtr_dse_fix.out`; the first synthesis started 23:09:52. The merge into
   the results CSV after both drivers exit: Needs you 27 (e). Estimate: 10–20 h of ABC per build at I = 256 under the
-  sweep's load.
+  sweep's load. Both passed Parmys with the fixed RTL at 23:23 (netlists 112 MB and 95 MB, 0 errors) and are in ABC.
+  2026-10-24 19:21 / 19:50: the server's RAM watchdog killed two VPR seeds of the 512×256 heads (Needs you 27 (g)); the
+  512×256 heads measure 64k CLB, 833 memory blocks of the model's 869, 87.8 MHz (BERT-Tiny, seed 17), 17.6 GiB and 2.6 h
+  per VPR seed; their syntheses took 20–22 h of ABC each. FC-2048x256@512x64 routed on one seed only (27 (f)).
+  Restore point `5a4d4a8` (the fix, its tests, the ledger and memory; the sweep's live CSVs left out), pushed by you:
+  `origin/main` = `5a4d4a8`. **Results, 2026-10-24 12:39 (the fix driver exited, 0 errors, both `ok`):**
+  JetFormer-150P@512×256 synthesis 7 h 58 min (ABC), seeds 96.0 / 88.0 / 88.0 → **90.7 MHz**, 32,266 CLB, memory
+  342 vs the model's 387, wc 114/114, VPR 48–62 min per seed at 9.3 GiB; JetFormer-150P@256×256 synthesis 12 h 15 min,
+  seeds 88.1 / 86.4 / 82.0 → **85.5 MHz**, 35,054 CLB, memory 344 vs 387, wc 114/114, VPR 59–74 min per seed at
+  9.6 GiB. Their rows sit in `work/tmp/fix/attn.csv` until the merge of Needs you 27 (e) after the sweep's driver exits.
+- 2026-10-24 21:30 **`dse/dse_resume.py`: the failed and killed stages, found, logged and run again from the files**
+  (you: "write a dedicated log and script that capture the killed process and rerun any failed stage using existing
+  finished files; if the ABC and Parmys results are already available then just perform the final VPR stage"). `--scan`
+  reads every run folder under `work/vtr/dse/` (any hash: the folders of a circuit an RTL edit has since changed are
+  covered) and classifies each stage from the files: elab (elab.json), synth (the flow's OK line + the ABC netlist; else
+  "ABC missing" when the Parmys netlist is there; else Parmys failed), each seed (OK / killed: "Command terminated by
+  signal N" in vpr.out / unroutable / failed / unfinished / running: a live process in the folder / not run); a build's
+  newest folder is current, older ones superseded. Every killed, failed, unroutable or unfinished stage of a current
+  folder is appended once to the dedicated `work/dse/dse_failures.log` with its evidence; while the sweep's driver is
+  alive (`work/dse/vtr_dse.pid`), stages it has not reached are pending, not failures. `--rerun` runs the failed
+  stages of the current folders one process at a time: VPR on the ABC netlist (the driver's command, flow.log line, log
+  line and CSV row under the folder's hash), ABC alone from the Parmys netlist (`run_vtr_flow.py -start abc -end abc`)
+  then the seeds, a whole synthesis only with `--synth`, never an elaboration; unroutable seeds are skipped unless
+  `--force` (VPR is deterministic per seed); it waits for `--min-free-gib` (40) and, with `--after-pid`, for the
+  driver's exit; a seed folder with a live process is left alone; "recovered" lines go to the failures log. Self-test
+  on the driver's fake flow and VPR: ALL PASS (a killed seed and a missing seed run again, the finished one not; a
+  superseded folder untouched; an FC build whose ABC was killed: ABC alone then its seeds; an unroutable seed skipped,
+  then `--force`; the failures log without duplicates on rescan; the CSV rows; the real tables and logs untouched). The
+  real scan at 21:30: 92 folders, 4 events (the two killed seeds, the two unroutable FC seeds), the two pre-fix
+  JetFormer-150P folders superseded. Replaces `work/tmp/rerun_seed.py`.
+- 2026-10-25 18:30 **The results pipeline runs on the sweep's tables** (you: "what do you mean by stage? after the whole
+  VTR results, we just need to invoke the simulator get the latency, energy and area numbers then plot"; right: the
+  computation is `run_all.sh`, about a minute; what blocked it were self-checks and prose pinned to the previous run).
+  Changes (`work/tmp/patch_stage5_pipeline.py` + edits): `results_page.py` reads `data.RESULTS` (so `DSE_RESULTS` moves
+  the whole pipeline to a scratch copy), its memory note is computed (`memory_note`: how many builds VPR packs below /
+  above the model, by how many blocks and %), the critical-path reading names the largest kind of wait per config from
+  the data instead of asserting "C = 256 is drain-led" with the pre-bit-plane drain / load closed forms, the FC area
+  sentence states the configs where R = 512 costs more than R = 256 only when the data says so, the crossbar counts per
+  d and the FC pass range come from the rows, the latency paragraph describes the bit-plane pass (one pass per token
+  every 10 cycles, 8 planes per window) in place of the ⌈·/5⌉ and ⌈8C/40⌉ forms, the assumptions name the bit-plane
+  port, the eyebrow names the sweep; `breakdown.py` drops `stream` / `core_floor` / `stream_max_diff` (the
+  projection share stays, from the simulator's events); `config_table.py`'s self-test checks the config order rule
+  instead of 8 literals and its FC closed form is the bit-plane pass (load 1, compute 8, drain 1, logic ⌈log₂V⌉ + 1,
+  stream 8: T = 19 + ⌈log₂V⌉, gemm spec §5); `data.py`'s docstring; `run_all.sh` honours `DSE_RESULTS` and runs
+  `check_energy.py` again; `check_energy.py`'s docstring. Rehearsal on `work/tmp/stage5/results` (a copy of today's
+  tables with the two fixed rows merged and the three unfinished 256×256 heads given their 512×256 sibling's metrics,
+  marked SCRATCH PLACEHOLDER): `run_all.sh` exit 0, check_energy ALL PASS (54 + 36 rows), config_table self-test 241
+  checks, rank self-test 26, both pages written. The rehearsal's fronts are not results (placeholders). Needs you 27
+  (a''') and (a'''') are thereby resolved for the sweep's tables: `run_all.sh` is to be run only on complete VTR tables
+  (data.py stops on an incomplete priced table) or on a scratch copy via `DSE_RESULTS`.
+- 2026-10-26 01:55 **The sweep's driver exited** (52 h 28 min after the launch of 2026-10-23 21:26; `=== wrote ... (90
+  builds); 0 error(s); exit 1`, the exit for the recorded failures). The last seeds: BERT-base@256×256 s17 67.0 MHz
+  (2 h 50 min), DeiT-T@256×256 s13 74.8 MHz (5 h 01 min), ViT-B/16@256×256 s17 68.5 MHz (5 h 47 min); the 256×256 heads
+  measure 68.8–69.4k CLB, 789–832 memory blocks of the model's 830–869, 18.2–18.6 GiB per VPR seed. The watcher's
+  final report (status log, 01:55:17): 86 / 90 complete before the merge, 266 / 270 seeds in the run, failures 7 (the
+  two superseded Parmys failures, two unroutable FC seeds, three kills). 02:00: the two fixed JetFormer-150P rows merged
+  (`vtr_dse.py --build ...`, 10 steps skipped, exit 0): 53 / 54 attention rows with three seeds. The queued
+  `dse_resume.py --rerun --after-pid 3407780` (pid 1530014) woke at 01:55:34 and runs BERT-base@256×256 seed 13 again
+  (pid 2398516; the last open attention seed). Pricing and evaluation follow its end (your order).
+- 2026-10-26 08:20 **The results** (the redo ended 08:11: BERT-base@256×256 s13 72.0 MHz after 6 h 16 min at 18.7 GiB;
+  `dse_resume.py --scan`: nothing open but the two unroutable FC seeds and the two superseded folders; the attention
+  table 54 / 54 with three seeds, the FC table 35 / 36 + the one-seed build). `bash v3/dse/run_all.sh` (exit 0, about a
+  minute): `fc_rows` 36, `attn_rows` 54, `check_energy` ALL PASS (63 boundary cases, every priced row equals the
+  formula), `rank`, `breakdown`, `config_table` (self-test ALL PASS, 241 checks on 90 builds), `plot_dse`,
+  `results_page` (24,846 bytes; the EDAP page too); `rank --self-test` 26 checks. FC (36 builds): the front is 512×256 alone ($G_A$ 0.16, $G_D$ 0.47, $G_E$ 0.20); by ADP then 512×128 (0.107), 256×256
+  (0.123), 512×64 (0.135), 256×128 (0.140), 256×64 (0.191), 128×128 (0.345), 128×64 (0.392), 64×64 (1.0). Every FC build
+  is one pass of 19–24 cycles; Fmax runs from 226 MHz (64×64, 60 crossbars) to 414 MHz (512×256, 2), near the crossbar
+  block's 450.6 MHz ceiling for the small tilings. Attention (54 builds): the front is 128×64 → 256×64 → 512×64 →
+  256×128 → 512×256; by $G_{ADP}$ 128×64 (0.332), 256×64 (0.339), 512×64 (0.358), 64×64 (0.364), then the C = 128
+  configs (0.48–0.54) and the C = 256 configs (0.92–1.0) (corrected 2026-10-26 15:30: the figures first written
+  here, 0.249 ... 0.75, were $G_A \cdot G_D$, not $G_{ADP}$; the order is the same). The head's cycles fall with I (6.3k at C = 64, 4.3k at 128, 3.3k at
+  256) while its area rises with it (14.6k, 26–28.5k, 51–55k CLB) and Fmax falls (103–113, 96–101, 78–82 MHz). Across
+  the families (ADP) the front is 512×64 → 256×64 → 128×64 → 512×128 → 512×256; closest to the origin 512×64 (d 0.383)
+  and 256×64 (0.390), then 256×128 (0.504) and 128×64 (0.514). Energy: attention $G_E$ 0.76 at 128×64 up to 1.0 at
+  256×256; FC 0.19 at 512×128. VPR packs fewer memory blocks than the model on 53 of 54 attention builds (−16 to 0 %).
+  Critical path (attention): DPE compute 44–66 % of the cycles; by module the QK farm leads at C = 64 (55–56 %), the
+  accumulator at C = 128 (47 %), the projections at C = 256 (50 %); the projections end at 40 % of the cycles (median).
+  Files: `dse/results/{attn,fc}_vtr_results.csv` (the sweep's, in place), `{attn,fc}_priced_results.csv`,
+  `adp/latency_area.json`, `breakdown.json`, `critical_path.json`, `attn_config_table.md`, the figures and pages under
+  `adp/` and `edap/`. Not committed yet (27 (h)).
+- 2026-10-26 11:50 **The two pages published** (you: "spawn subagents publishing the two pages as artifacts first"; two
+  Opus subagents at max effort). The ADP page updated your artifact of 2026-10-16 in place, the link unchanged:
+  https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR (version 19, the four PNGs byte-identical to the local ones). The EDAP
+  page is new: https://claude.ai/artifact/Bav6WbouBVykbYQ2sMhN12 (its title `NL-DPE DSE EDAP View`, set in
+  `results_page.py` so the two pages no longer share a title). Both private. The agents read the pages critically and
+  found text the pipeline revision had missed, fixed since: the EDAP page's "128 × 64 beats every other config on both
+  axes" (now the computed fronts on (G_D, G_E × G_A) per family), "v2's ranking used its own tiles", the figure notes'
+  "the v2 FC snapshot" and "5–8 blocks above the simulator's prediction" (`plot_dse.py` `memory_note()` computed from
+  the rows), the ADP attention caption's "the smallest area and the lowest latency at once" and "Front config in bold"
+  (computed from the front's size); and a plotting bug: the latency-vs-area panels (a) had fixed axes from 0.3, which
+  cut off six FC configs including the whole front and three attention configs (the limits now follow the data). The
+  pages are republished after the two extra seeds of FC-2048x256@512×64 (decision rows of 2026-10-26).
+- 2026-10-26 12:15 **The two extra seeds are unroutable; the pages name the one-seed build** (your decision "route two
+  other seeds for this build only"). `dse_resume.py --rerun --only FC-2048x256@512x64 --seeds 19,23 --driver-pid 0
+  --min-free-gib 10` (pid 3763703, 11:48–11:59): seed 19 "Routing failed" after 335 s with 25 overused nodes, seed
+  23 after 286 s with 13, both "unroutable with a channel width factor of 300", 0.73 GiB. With 13 (43 overused nodes)
+  and 17 (28), four of five seeds fail; seed 11 routed after 29 router iterations (290.9 MHz, 94 CLB). The row keeps
+  seed 11 alone. Fixes: `vtr_dse.py` `seed_result` names an unroutable seed ("unroutable at channel width 300", not
+  "VPR not finished OK") and `seeds_of(b)` (the set, then the seeds beyond it that have a folder) serves `build_row`
+  and the resume tool's scan; the fake VPR can print the unroutable line. `dse_resume.py`: the scan covers the seeds
+  beyond the set, and a rerun that fails is classified (it had printed "VPR failed: VPR exit 2") and appended to the
+  failures log at once (the two seeds had never reached it); self-test step 6 (an unroutable seed beyond the set:
+  classified, logged once, scanned, named in the row). `data.py` `seedExceptions()` (the finished builds whose Fmax
+  is not the mean of the whole seed set, read from the two VTR tables with the reasons from the notes) and
+  `data.py --self-test`; `plot_dse.py` `seed_note(fam)` in a family figure's header and "the routed VTR seeds" on
+  panel (c)'s axis where a family has such a build; `results_page.py` `seed_note()` / `seed_lede()` in place of "the
+  mean of the three seeds" on both pages. Self-tests ALL PASS: data, dse_resume, vtr_dse, dse_watch
+  (`work/tmp/selftests_seed.log`). The real scan appended the two events to `work/dse/dse_failures.log`; the row
+  was rewritten (note only). `run_all.sh` exit 0 (`work/tmp/run_all_seed.log`), check_energy ALL PASS; changed:
+  the two pages and `edap/dse_fc.png`, the rest byte-identical. Republished: ADP version 21, EDAP version 3. Also
+  moved back: the restore-point paragraph of the 2026-10-23 23:10 entry, which the 11:50 entry had displaced.
+  Patches: `work/tmp/patch_seed_note.py`, `patch_ledger_seeds.py`.
+- 2026-10-26 14:50 **FC-2048x256@512×64: 15 more seeds in parallel, three counted** (you: "we can do them in
+  parallel ... spawn all the primes seeds and collect the fastest 3 seeds results"; asked before the results which
+  three count: "11 + first 2 to finish"). Why this build alone fails, as far as VPR's reports show (12:40, 27 (f)):
+  its circuit is the template's; the routing jams along towers of 6–7 of the 2 × 9 tiles in one column. Launcher
+  `work/tmp/par_seeds.py` (dse_resume's seed step per thread; the CSV and the failures log under one lock), the 15
+  primes 29–89 at once, 14:20:47–14:37:20, 0.73 GiB each: 5 routed, 10 unroutable (all 10 in the failures log). The
+  first pid recorded was the launching shell (`pgrep -f` matched its command line): corrected to 3991547 and the
+  wait re-armed (memory.md pitfall). Code: `vtr_dse.SEED_PICK` (name -> (seeds, rule)) makes `build_row` count the
+  picked seeds only and note the other routed ones "routed, not counted: <rule>"; the figure header shortens long
+  seed lists to counts and says "seeds 11, 31, 47" ("seed 11 alone" for one); panel (c)'s axis says "the counted
+  VTR seeds"; the EDAP lede "the mean of the three VTR seeds on every build but one, whose seeds are named in the
+  notes". Tests: dse_resume self-test step 7 (without a pick every routed seed counts; with one only the picked, the
+  others noted), data.py's self-test with a "routed, not counted" reason (its first run failed on the test's own
+  unquoted comma in a hand-written CSV note; the real writer quotes it): data, dse_resume, vtr_dse, dse_watch ALL
+  PASS (`work/tmp/selftests_pick.log`). Row: seeds 11;31;47, 272.373 MHz; `run_all.sh` exit 0, check_energy ALL
+  PASS; changed: the FC priced rows, rankings (FC, cross), latency_area.json, breakdown.json, the FC and cross
+  figures, both pages; attention outputs byte-identical. Scores: 512×64 FC $G_D$ 0.5601 → 0.5694, FC ADP 0.1353 →
+  0.1376, cross distance 0.3827 → 0.3835, FC EDAP 0.0312 → 0.0317; every order and front unchanged. Republished:
+  ADP version 22, EDAP version 4. Patches: `work/tmp/patch_seed_pick.py`, `patch_ledger_pick.py`.
+- 2026-10-24 14:45 **The watcher counts the sweep's rows again.** Its reports said "0 / 90 builds complete" since the
+  fix: `dse_watch.py` kept only CSV rows whose hash equals the current circuit's, and the fix changed the 54 attention
+  hashes while the running driver keeps its old ones. A row now also counts when its run folder exists on disk
+  (`dse_watch.py` `report`); self-test ALL PASS; the watcher was restarted on the same driver (pid 4029079, the report
+  numbering restarts at 0). Corrected status at 14:45, 17 h 18 min in: 41 / 90 builds complete, syntheses 56 / 90, VPR
+  seeds 164 / 270, 8 ABCs (the four 512×256 and the four 256×256 heads, 16.5–17 h in), 4 VPRs, 24 FC syntheses
+  waiting; no failure besides the two re-run ones. 2026-10-25 11:00: the watcher counted the attention table only ("46 / 90");
+  it now reads both tables and names FC rows FC-KxN (self-test ALL PASS; restarted, pid 497978): 81 / 90 builds
+  have their three seeds. 11:00 (you: "revise the progress report"): the report now splits the count per family and
+  lists every remaining build with the state of its stages read from its run folder through `dse_resume.scan`
+  (ABC or Parmys running and for how long, seeds counted / running (the resume tool's marked) / waiting at the gate /
+  pending / killed / unroutable, a build complete in its folder whose table row is another folder's: merge pending);
+  both self-tests ALL PASS; the watcher restarted once more, pid 501478. The 128×128 heads' syntheses took 13.4–14.4 h (BERT-base, BERT-Tiny,
+  DeiT-T, ViT-B/16; 112 MB netlists), about 2.9× the watcher's raw ABC fit; at that ratio the 512×256 heads end
+  2026-10-25 morning and the 256×256 heads 2026-10-25 night, each followed by three VPR seeds of 1–2 h [estimate].

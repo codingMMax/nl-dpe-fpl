@@ -34,6 +34,6 @@ go in `work/`.
 | static gates | `python3 v3/tools/copies.py` · `check_twins.py` · `lint_rtl.py` · `check_head_params.py` · `python3 v3/vtr/gen_arch.py --check` |
 | F1 gate (copies, twins, self-tests, corpora) | `python3 v3/tools/f1_check.py --steps probe,lock,twins,selftests,regen`; its `rtl` step simulates (needs approval) |
 | a module's corpus, then GATE 2 | `python3 v3/ip/<module>/gen_cases.py` → `python3 v3/ip/<module>/tb/run_*_rtl.py --stimuli DIR` (iverilog: needs approval) |
-| VTR of the 90 builds | `python3 v3/dse/vtr_dse.py` (hours; `--elab-only`, `--build SHAPE@RxC`, `--aggregate` = rebuild `results/attn_vtr_results.csv` from the run folders, `--self-test`); `python3 v3/dse/dse_watch.py --pid PID` |
+| VTR of the 90 builds | `python3 v3/dse/vtr_dse.py` (hours; `--elab-only`, `--build SHAPE@RxC`, `--aggregate` = rebuild `results/attn_vtr_results.csv` from the run folders, `--self-test`); `python3 v3/dse/dse_watch.py --pid PID`; `python3 v3/dse/dse_resume.py --scan` / `--rerun [--after-pid PID]` (the killed and failed stages of the run folders: the dedicated `work/dse/dse_failures.log`, then only the missing stage again from the finished files) |
 | the DSE results, end to end | `bash v3/dse/run_all.sh`: priced rows → rankings → breakdown → config tables + critical path → figures → pages (30 s); each step and what it writes in `v3/dse/README.md` |
 | architecture page | `python3 v3/docs/architecture_page/page_data.py v3/work/arch_page/builds.json` → `build.py` |

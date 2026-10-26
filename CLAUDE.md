@@ -2,8 +2,8 @@
 
 ## Project in one line
 NL-DPE FPGA hard-block research for a paper comparing NL-DPE with Azure-Lily. The live experiment (`v3/`): which crossbar
-size (R × C) makes the best NL-DPE FPGA for FC layers and for one head of textbook attention. The DSE ran on
-2026-10-15/16; results and analysis are in `v3/docs/experiment.md` §8–§9.
+size (R × C) makes the best NL-DPE FPGA for FC layers and for one head of textbook attention. The DSE sweep of the
+bit-plane RTL ran 2026-10-23 to 26; results and analysis are in `v3/docs/experiment.md` §8–§9.
 
 ## Direction (pinned)
 - **`v3/` is the live flow** (user, 2026-10-12: a fresh start). Resume at `v3/LEDGER.md` (status, decisions, needs-you,
@@ -85,16 +85,17 @@ size (R × C) makes the best NL-DPE FPGA for FC layers and for one head of textb
   - The crossbar's port is $R$ bits in and $C$ bits out per cycle (bit planes, `P` = 8 planes per window, a pass every
     10 cycles; `v3/ip/xbar/spec.md`). The pre-bit-plane design loaded 5 bytes per cycle (`BUF` = 40; gone since 2026-10-22).
 - FC: four GEMMs $(K, N) \in \{(512,128), (2048,256), (256,512), (512,512)\}$, $V = \lceil K/R \rceil$,
-  $H = \lceil N/C \rceil$, batch 1, used pass extent (P29). Its rows (36 on the 9 configs) use v2's VTR run (`v3/dse/results/fc_vtr_results.csv`, not
-  re-run), priced by the v3 model into `fc_priced_results.csv`; v2's own rows are the regression reference in
-  `v3/simulator/tests/ref/`.
+  $H = \lceil N/C \rceil$, batch 1, used pass extent (P29). Its 36 builds (9 configs) are synthesized in the same sweep as the
+  attention builds since 2026-10-23 (`v3/dse/results/fc_vtr_results.csv`; v2's run before), priced by the v3 model into
+  `fc_priced_results.csv`; v2's own rows are the regression reference in `v3/simulator/tests/ref/`.
 - Attention: one head, six shapes (`v3/dse/space.py`), 54 builds (48 on the 8 configs of 2026-10-22; 72 on the 12 configs of the 2026-10-15/16 VTR run). One fixed mapping: $P_{proj} = 1$, $N_E = d$ (2026-10-23; $2d$ before), $N_{EP} = 2d$,
   $N_{EXP} = 2$, $N_{OC}$ by the floor rule (2–8), $B_{kv} = 16$, $X_S = 16$, $B_q = S$.
 - Cycles: the simulator's compute cycles, weights preloaded, $T = t_{done} - t_{start}$ (pinned to the RTL by the gates).
   Energy: frozen per-operation prices (`simulator/platform/nl_dpe.json`). Area:
   $A = (\mathrm{clb} + \sum_{wc} W H + 2\,\mathrm{mem}) \times 66{,}117$ MWTA from VPR's counts (the routing-aware CLB tile
   is 2239 µm²; 1 MWTA = 0.033864 µm²). Fmax: VTR, the mean of seeds {11, 13, 17}, channel width 300, `vtr/clock.sdc`
-  (I/O-excluding).
+  (I/O-excluding). One exception: FC-2048x256@512×64 routes on 6 of 20 seeds at W = 300; its Fmax is the mean of seeds
+  11, 31 and 47 (the user's pick; `vtr_dse.SEED_PICK`, LEDGER Needs you 27 (f)).
 - Crossbar tile $W \times H$: the row-parallel rule of 2026-10-22 (`v3/docs/experiment.md` §5.1,
   `simulator/platform/area.py footprint`).
   - $H = \lceil \max(R + 7, C + 5) / 60 \rceil$ and $W = \lceil (A_{logic} + A_{xbar}) / (2239\,H) \rceil$, where $A_{xbar}$
@@ -104,15 +105,22 @@ size (R × C) makes the best NL-DPE FPGA for FC layers and for one head of textb
     pins: VPR's post-route pin fix-up aborts on `equivalent="full"`, 2026-10-23). One folder, one set of result files
     (user, 2026-10-23): v2's XMLs are gone, and the DSE sweep regenerates `dse/results/*_vtr_results.csv` in place.
   - The simulator's cycles follow the bit-plane pass since 2026-10-22 (10 cycles per pass, 8 plane words per window;
-    `v3/ip/xbar/spec.md`; pinned to the bit-plane RTL by GATE 2 on 2026-10-23). The results below still carry the
-    pre-bit-plane cycles until the DSE VTR run (stage 4, on the user's go).
-- Results (2026-10-22; the previous head's rows, the 2026-10-16 run at $N_E = 2d$, re-priced with the row-parallel tiles;
-  pre-bit-plane cycles):
-  - the FC front is 512×256 → 256×256 → 256×128 → 256×64 → 128×128 → 128×64;
-  - attention's front is 128×64 alone;
-  - across the families the front is 128×64 and 256×128 (256×64 left it).
-  - On 2026-10-16 (12 configs, legacy tiles) the FC front was 512×128 → 256×128 → 256×64 → 128×64, and the cross front
-    was 256×128, 256×64, 128×64.
+    `v3/ip/xbar/spec.md`; pinned to the bit-plane RTL by GATE 2 on 2026-10-23). The results below are the bit-plane
+    RTL's: the DSE VTR sweep of 2026-10-23 to 26 (52 h 28 min, 90 builds, seeds 11 / 13 / 17), priced on 2026-10-26.
+- Results (2026-10-26; the bit-plane RTL, the sweep of 2026-10-23/26, 9 configs, row-parallel tiles):
+  - the FC front is 512×256 alone ($G_A$ 0.16, $G_D$ 0.47); by ADP 512×256 → 512×128 → 256×256 → 512×64 → 256×128 →
+    256×64 → 128×128 → 128×64 → 64×64. Every FC build is one pass of 19–24 cycles at 166–451 MHz (config means
+    226–414);
+  - attention's front is 128×64 → 256×64 → 512×64 → 256×128 → 512×256; by $G_{ADP}$ 128×64 (0.332), 256×64 (0.339),
+    512×64 (0.358), 64×64 (0.364). The head's cycles fall with $I$ (6.3k / 4.3k / 3.3k at $C$ = 64 / 128 / 256) while its CLB
+    area (14.6k / 27k / 53k) rises and Fmax falls (103–113 / 96–101 / 78–82 MHz);
+  - across the families (ADP) the front is 512×64 → 256×64 → 128×64 → 512×128 → 512×256; closest to the origin 512×64
+    ($d$ 0.383) and 256×64 (0.390).
+  - Before (2026-10-22: the 2026-10-16 run at $N_E = 2d$ re-priced with the row-parallel tiles, pre-bit-plane cycles): FC
+    front 512×256 → 256×256 → 256×128 → 256×64 → 128×128 → 128×64; attention 128×64 alone; cross 128×64 and 256×128. On
+    2026-10-16 (12 configs, legacy tiles): FC 512×128 → 256×128 → 256×64 → 128×64; cross 256×128, 256×64, 128×64.
+  - The pages: `v3/dse/results/adp/dse_results.html` and `edap/dse_results_edap.html` (published, private:
+    https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR and https://claude.ai/artifact/Bav6WbouBVykbYQ2sMhN12).
   - Details: `v3/docs/experiment.md` §8–§9.
 
 ## Commands (from the repo root; the full table is in `v3/README.md`)

@@ -19,7 +19,8 @@ EDAP view (the earlier one: energy x delay x area product), from edap/ranking_*.
   dse_{fc,attention}.{png,pdf}   per family, four panels:
       (a) crossbar-size map: R x C grid of G_EDAP
       (b) per-workload EDAP score, configs in rank order, plus the G_EDAP column
-      (c) G_EDAP per config in rank order (the raw data: Fmax = the mean of the 3 VTR seeds; no resampling)
+      (c) G_EDAP per config in rank order (the raw data: Fmax = the mean of the VTR seeds that routed, the header
+          naming any build with fewer than the 3; no resampling)
       (d) G_E, G_D and G_A per config
   dse_pareto.{png,pdf}           per family: x = G_D, y = G_E x G_A. Since EDAP = D x (E x A), the lines x y = const are
       iso-EDAP lines (slope -1 in log-log), ordered as the ranking; the 2-cost front and the 3-cost (E, D, A) front
@@ -48,17 +49,39 @@ RESULTS = data.RESULTS
 EDAP = RESULTS / "edap"            # the earlier view: energy x delay x area product ranking
 ADP = RESULTS / "adp"              # the current view: latency vs area per family, area-delay product across them
 OKABE = {"E": "#0072B2", "D": "#E69F00", "A": "#009E73"}
-DIFFERS = sum(r["mem_check"] == "DIFFERS" for r in data.attentionRows())   # builds priced from VPR's memory count
+
+def memory_note() -> str:
+    """VPR's memory-block count against the simulator's prediction on the attention builds, from the rows."""
+    rows = data.attentionRows()
+    dev = [int(r["mem_blocks"]) - int(r["mem_blocks_model"]) for r in rows if r["mem_check"] == "DIFFERS"]
+    if not dev:
+        return " VPR's memory-block count equals the simulator's prediction on every build."
+    return (f" VPR's memory-block count differs from the simulator's prediction on {len(dev)} of the {len(rows)} builds "
+            f"({sum(d < 0 for d in dev)} below, {sum(d > 0 for d in dev)} above, {min(dev):+d} to {max(dev):+d} blocks); "
+            "the area uses VPR's count.")
+
+
+def seed_note(fam: str) -> str:
+    """The family's builds whose Fmax is not the mean of the 3 seeds (dse/data.py seedExceptions), for its header."""
+    ex = [e for e in data.seedExceptions() if e[0] == fam]
+    if not ex:
+        return ""
+    def seeds(s: list) -> str:                          # a long list as a count: the header stays one line
+        return f"{len(s)} seeds" if len(s) > 4 else f"seed{'s' if len(s) > 1 else ''} {', '.join(s)}"
+    return ("\nFmax: the mean of the 3 VTR seeds, except " + "; ".join(
+        f"{lab}: {'seed ' + got[0] + ' alone' if len(got) == 1 else seeds(got)} (" + "; ".join(f"{seeds(s)} {r.split(':')[0]}" for r, s in why.items()) + ")"
+        for _, lab, got, why in ex) + ".")
+
+
 RS, CS = tuple(sorted({r for r, _ in CONFIGS})), tuple(sorted({c for _, c in CONFIGS}))   # the map's axes; C <= R
 NOTES = {
     "fc": ("FC — crossbar ranking by EDAP",
-           "GEMV M × K × N = 1 × 512 × 128, 1 × 2048 × 256, 1 × 256 × 512, 1 × 512 × 512 (the v2 FC snapshot, rebuilt "
-           "by the v3 model)"),
+           "GEMV M × K × N = 1 × 512 × 128, 1 × 2048 × 256, 1 × 256 × 512, 1 × 512 × 512 (the bit-plane GEMM, "
+           "synthesized in the same sweep as the attention builds)" + seed_note("fc")),
     "attention": ("Attention head — crossbar ranking by EDAP",
                   "one head, (n, d_model, d): ViT-B/16 (256, 768, 64), DeiT-T (256, 192, 64), BERT-base (128, 768, 64), "
                   "BERT-Tiny (128, 128, 64),\nJetFormer-150P (32, 64, 32), JetFormer-JetClass (128, 128, 16)."
-                  + (f" The {DIFFERS} builds of the d = 64 shapes at C = 64 are priced from VPR's memory count (5–8 "
-                     "blocks above the simulator's prediction)." if DIFFERS else "")),
+                  + memory_note() + seed_note("attention")),
 }
 
 
@@ -122,7 +145,7 @@ def figure(res: dict, name: str, title: str, wl_note: str) -> None:
         ax.text(by[c]["G_EDAP"] + 0.015, yy, f"{by[c]['G_EDAP']:.3f}", va="center", fontsize=8.5)
     ax.set_yticks(y, [f"#{i + 1}  {c}" for i, c in enumerate(order)], fontsize=9)
     ax.set_xlim(0, 1.15)
-    ax.set_xlabel("G_EDAP, lower is better   (Fmax = the mean of the 3 VTR seeds)")
+    ax.set_xlabel(f"G_EDAP, lower is better   (Fmax = the mean of the {'counted' if seed_note(fam) else '3'} VTR seeds)")
     ax.set_title(f"(c) ranking by G_EDAP (geomean over {n} workloads)", fontsize=11, loc="left")
 
     ax = fig.add_subplot(gs[1, 1])                                     # (d) G_E, G_D, G_A
@@ -339,8 +362,10 @@ def la_panel(ax, rows: list, title: str) -> None:
     for c in rows:
         ax.scatter(c["G_A"], c["G_D"], s=70 if c["front"] else 40,
                    color="#d62728" if c["front"] else "#7f7f7f", zorder=3)
-    ax.set_xlim(.3, 1.05)
-    ax.set_ylim(.3, 1.05)
+    lo = min(min(c["G_A"] for c in rows), min(c["G_D"] for c in rows))     # the axes follow the data (2026-10-26)
+    lo = max(0.0, int(lo * 10) / 10 - 0.05)
+    ax.set_xlim(lo, 1.05)
+    ax.set_ylim(lo, 1.05)
     ax.set_aspect("equal")
     ax.set_xlabel("G_A: area ÷ the largest area  (geomean over the workloads)")
     ax.set_ylabel("G_D: latency ÷ the highest latency  (geomean over the workloads)")

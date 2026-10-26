@@ -18,8 +18,7 @@ Checks (every failure is listed; the exit status is 1 if there is one):
      terms exactly) and its pass count; an attention row's role columns equal the formula per role
   3  how far the rule moved the rows: the same ledger priced with every pass reading all R rows
 Usage: python3 v3/dse/check_energy.py [--prices-only]
-  --prices-only: check 1 alone. Until stage 5 regenerates the tables, check 2 fails by design: the published rows carry
-  the pre-2026-10-23 traffic price (40-bit port words).
+  --prices-only: check 1 alone (for a table mid-regeneration; the published tables are priced by the current rule).
 """
 from __future__ import annotations
 

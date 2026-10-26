@@ -340,15 +340,16 @@ def selfTest() -> int:
         else:
             assert pricedFc[(str(p["M"]), str(p["K"]), str(p["N"]), p["config"])] == p["T"], p["workload"]
         n += 1
-    # FC: the closed form per kind (one pass, the tree, the serializer, the port)
+    # FC: the closed form per kind of the bit-plane pass (ip/gemm/spec.md §5: one row takes 10 + 8 + L_W cycles): the
+    # first plane's load, the P = 8 bit-slices, the first drain plane, L_W = ceil(log2 V) + 1 of tree and output
+    # register, and the P output planes on the port
     for p in paths:
         if p["family"] != "fc":
             continue
         R, C = (int(x) for x in p["config"].split("x"))
-        V, H = ceilDiv(p["K"], R), ceilDiv(p["N"], C)
-        rws, cols = (p["K"] if V == 1 else R), (p["N"] if H == 1 else C)
-        want = {"origin": 0, "dpe_load": ceilDiv(8 * rws, 40), "dpe_compute": 9, "dpe_drain": 1,
-                "logic": ((V - 1).bit_length() if V > 1 else 0) + 1, "stream": ceilDiv(cols, 5)}
+        V = ceilDiv(p["K"], R)
+        want = {"origin": 0, "dpe_load": 1, "dpe_compute": 8, "dpe_drain": 1,
+                "logic": ((V - 1).bit_length() if V > 1 else 0) + 1, "stream": 8}
         assert p["by_kind"] == want, (p["workload"], p["config"], p["by_kind"], want); n += 1
     # attention: the kinds and roles known, every kind on every head's path (so the geomeans hold), the shares sum
     # to 1, the first token's projection load opens every single-run head's path
@@ -359,7 +360,8 @@ def selfTest() -> int:
         assert all(p["by_kind"].get(k, 0) > 0 for k in KIND_ORDER), (p["workload"], p["config"], p["by_kind"])
         n += 1
     s = summarize(rows, paths, DEFAULT)
-    assert len(DEFAULT) == 8 and DEFAULT[:4] == ("128x64", "256x64", "512x64", "128x128"); n += 1
+    cs = [int(x.split("x")[1]) for x in DEFAULT]                          # by C, then R: the whole design space
+    assert len(DEFAULT) == len(CONFIGS) and cs == sorted(cs) and DEFAULT[0] == f"{min(R for R, C in CONFIGS if C == cs[0])}x{cs[0]}"; n += 1
     assert [x["config"] for x in s] == list(DEFAULT); n += 1
     for x in s:
         assert abs(sum(x["shares"][k] for k in KIND_ORDER) - 1) < 1e-12, x["config"]

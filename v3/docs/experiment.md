@@ -1,6 +1,7 @@
 # v3 experiment: crossbar-size DSE on NL-DPE (FC + attention)
 
-Status: 2026-10-14, draft for review. The user decided on 2026-10-14:
+Status: 2026-10-26, the results of the bit-plane RTL (the DSE sweep of 2026-10-23/26) are in §8–§9. First written
+2026-10-14 as a draft for review. The user decided on 2026-10-14:
 - the folder is `v3/`;
 - $n$ is fixed at build time;
 - an attention row is one head: the Q / K / V projections and the attention core. It is built from general modules
@@ -48,7 +49,7 @@ config and mapping are all build-time parameters, so each row is one VTR circuit
   the metric.
 - Platform constants: the row-parallel interface, $R$ bits in and $C$ bits out per cycle as bit planes, `P` = 8 planes
   per window, a pass every 10 cycles (`ip/xbar/spec.md`). The pre-bit-plane design loaded 5 bytes per cycle (`BUF` = 40,
-  gone since 2026-10-22). §8's rows are still the previous head's (pre-bit-plane cycles) until the DSE VTR run.
+  gone since 2026-10-22). §8's rows are the bit-plane head's (the sweep of 2026-10-23/26).
 
 ### 2.2 Row unit
 
@@ -78,11 +79,12 @@ config and mapping are all build-time parameters, so each row is one VTR circuit
     are the 36 on the 9 configs (§2.1; 32 on the eight of 2026-10-22);
   - files: v2's `vtr_results.csv`, `dse_v2.csv`, `ranking_fc.json`, kept as locked copies in `simulator/tests/ref/`
     (the regression reference of `testFcRows.py`); the FC results of this experiment are `dse/results/fc_vtr_results.csv`
-    (the 48 FC rows of v2's VTR table) and `dse/results/fc_priced_results.csv` (the v3 model's rows on them,
-    `dse/fc_rows.py`; 2026-10-17).
+    (the 36 builds of the sweep of 2026-10-23/26; the 48 FC rows of v2's VTR table until then) and
+    `dse/results/fc_priced_results.csv` (the v3 model's rows on them, `dse/fc_rows.py`).
 - The snapshot stayed valid while the FC shapes, `gemm_top`, the prices and the area formula were unchanged. The
   bit-plane pass changes `gemm_top` (`ip/gemm/spec.md`), so the 36 FC builds of the 9 configs are synthesized again with
-  the new RTL and the row-parallel arch XMLs (user, 2026-10-23), next to the 54 attention builds. v2's rows stay the
+  the new RTL and the row-parallel arch XMLs (user, 2026-10-23), next to the 54 attention builds (done: the sweep of
+  2026-10-23/26, §6). v2's rows stay the
   regression reference of the model's energy and area (`testFcRows.py`).
 - Optional open item: these are the Round-1 FC shapes, not the FFNs of the six attention models.
 
@@ -177,7 +179,7 @@ configs and 64×64).
 
 ### 4.4 Latency model (for reading the results)
 
-**The bit-plane pass (2026-10-22, model only; §8 still carries the pre-bit-plane cycles).** Every crossbar pass takes 10
+**The bit-plane pass (2026-10-22; pinned to the bit-plane RTL by GATE 2 on 2026-10-23; §8's cycles).** Every crossbar pass takes 10
 cycles back to back on every array, and every stream moves a window in 8 cycles. Measured on the model's 48 builds
 [model, 2026-10-22]:
 - front: the X stream, one token per pass period per copy, so $10 n / P_{proj}$ cycles ($n = 128$: 1,279);
@@ -186,7 +188,8 @@ cycles back to back on every array, and every stream moves a window in 8 cycles.
   holds two $\log P$ blocks, so a block's tile waits for the PV job of the block two before (171–175 cycles per
   block at $S = I$, $d = 64$). A third slot would cut 0–16.2 % of the cycles (median 8.4 %; `LEDGER.md` Needs you 26);
 - the array's rows no longer change the time, except through the GEMM tree's depth (one cycle per level): $T$
-  depends on $I = C$. Example: ViT-B/16 takes 12,481 / 7,347 / 5,708 cycles at $C$ = 64 / 128 / 256, whatever $R$.
+  depends on $I = C$. Example: ViT-B/16 takes 12,481 / 7,347 / 5,708 cycles at $C$ = 64 / 128 / 256, whatever $R$
+  ($N_E = 2d$; at $N_E = d$, §8's rows: 12,545–12,562 / 7,767–7,769 / 5,999–6,000).
 
 **Until 2026-10-22 (the pre-bit-plane pass).** This first-order model explained the cycles (checked on the 72 rows,
 2026-10-15):
@@ -209,10 +212,10 @@ $$
 
 | quantity | definition |
 |---|---|
-| cycles $T$ | The v3 model: the composition of the module models (`architecture.md` §6). Each module is pinned to its RTL at its gate, and the head's events equal the RTL on 64×64 (gate H, `architecture.md` §7). Compute cycles, cold, weights preloaded (user, 2026-10-15): $T = t_{done} - t_{start}$, the head's `done` in the model and in the RTL. `done` comes two cycles after the last run's last $O_8$ plane leaves the accumulator on E9 ($t_{o8} + 2$). There is no O read-out: the head outputs the final $O_8$ values as they are computed (`o_v`, `o_d`: one plane window of $N_{OC} I$ values per wave) and the O projection reads them (user, 2026-10-15: the old read-out was set by the pre-bit-plane port, not by the crossbars or the mapping; `acc_spec.md` §10 item 7). **Since 2026-10-22** the models follow the bit-plane pass (`ip/xbar/spec.md`), model-only until the RTL pass pins them again; the results of §8 still carry the pre-bit-plane cycles until they are regenerated (`LEDGER.md`). |
+| cycles $T$ | The v3 model: the composition of the module models (`architecture.md` §6). Each module is pinned to its RTL at its gate, and the head's events equal the RTL on 64×64 (gate H, `architecture.md` §7). Compute cycles, cold, weights preloaded (user, 2026-10-15): $T = t_{done} - t_{start}$, the head's `done` in the model and in the RTL. `done` comes two cycles after the last run's last $O_8$ plane leaves the accumulator on E9 ($t_{o8} + 2$). There is no O read-out: the head outputs the final $O_8$ values as they are computed (`o_v`, `o_d`: one plane window of $N_{OC} I$ values per wave) and the O projection reads them (user, 2026-10-15: the old read-out was set by the pre-bit-plane port, not by the crossbars or the mapping; `acc_spec.md` §10 item 7). **Since 2026-10-22** the models follow the bit-plane pass (`ip/xbar/spec.md`), pinned to the bit-plane RTL by GATE 2 on 2026-10-23; §8's cycles are these. |
 | energy $E$ | Frozen per-operation prices (`cost.py` + `Platform("nl_dpe", rows=R, cols=C)`), counted per module: crossbar passes, CLB adds and compares, memory bytes. **The pass price (user, 2026-10-17):** the whole array fires on every pass, so the $R \times C$ cells, the ACAM on every column, the output buffer and the output drain are charged in full; only the rows in use are read, so the input-buffer bytes and the input port words follow `ROWS_USED` (P29). Until that date every pass was priced as the full array on both sides, which overcharged the input side of every conversion pass on $R > C$ arrays and of every GEMM pass with $K < R$ (attention energy fell by 6 % at 128×64 and 41 % at 1024×64; `simulator/platform/prices.py`). The DIMM counts one pairing add per product and one compare per narrowed output; FIFO words count as memory bytes, written once and read once (v2's ledger, 2026-10-15). CLB selects are not priced. Weight programming is excluded (setup). **The port traffic (user, 2026-10-23):** the crossbar's port is $R$ bits in and $C$ bits out per cycle, so a pass moves $P$ planes of the rows in use in and $P$ planes of every column out, priced per bit (`ip/xbar/spec.md` §6); until then 40-bit port words. |
-| area $A$ | $(clb + \sum_{wc} W H + 2\, mem) \times 66{,}117$ MWTA. The counts come from VPR (the largest over the seeds); each used cell is priced at the routing-aware CLB tile (2239 µm²). $W H$ is the crossbar tile of §5.1. The simulator predicts $mem$ and the crossbar count; every build's VPR counts must equal them (a mismatch stops the build for a look). |
-| Fmax | VTR, the mean over seeds {11, 13, 17}. Route channel width 300. SDC = `clock.sdc` (I/O-excluding). |
+| area $A$ | $(clb + \sum_{wc} W H + 2\, mem) \times 66{,}117$ MWTA. The counts come from VPR (the largest over the seeds); each used cell is priced at the routing-aware CLB tile (2239 µm²). $W H$ is the crossbar tile of §5.1. The simulator predicts the crossbar count, which must equal VPR's (it does on all 90 builds of §8), and the memory blocks, an estimate: VPR's count is the reference (user, 2026-10-26). |
+| Fmax | VTR, the mean over seeds {11, 13, 17}. Route channel width 300. SDC = `clock.sdc` (I/O-excluding). One exception: FC-2048x256@512×64, seeds 11, 31 and 47 (§9.6 item 7). |
 | latency | $D[\mathrm{ns}] = T \cdot 1000 / F_{max}[\mathrm{MHz}]$ |
 | EDAP | $E[\mathrm{pJ}] \cdot D[\mathrm{ns}] \cdot A[\mathrm{mm}^2]$ per row |
 | notation | One for every metric (user, 2026-10-17): per workload, $s_X(c) = X(c) / \max_{c'} X(c')$, so the worst config scores 1 and lower is better; $G_X$ = the geometric mean of $s_X$ over the family's workloads, for $X \in \{A, D, E, ADP = A \cdot D, EDAP = E \cdot D \cdot A\}$. Every config of a workload is divided by the same number, so the ranks and the Pareto fronts do not depend on the normalizer; the cross-family distance $d$ does. Until 2026-10-17 the EDAP view used best ÷ EDAP (higher is better) and measured $d$ from $(1 - G_{FC}, 1 - G_{ATT})$. |
@@ -274,7 +277,7 @@ At 512×64, the local crossbar adds 4 of the 10 extra cells, and the empty colum
 The module work and its gates are in `architecture.md` §7–§8. The experiment's own steps:
 
 1. **FC:** the v3 model reproduces the 48 snapshot rows' energy and area; its cycles follow the bit-plane closed form
-   (2026-10-22). The 32 FC builds are synthesized again with the bit-plane `gemm_top` (user, 2026-10-23).
+   (2026-10-22). The 36 FC builds were synthesized again with the bit-plane `gemm_top` in the sweep of 2026-10-23/26.
 2. **Attention, model ↔ RTL:**
    - the module gates and the head gate of `architecture.md` §7, on 64×64 with small corpora (a full iverilog launch
      needs your approval);
@@ -319,6 +322,18 @@ The module work and its gates are in `architecture.md` §7–§8. The experiment
 | driver test | the elaboration check of all 72 builds (Yosys only, about 5 min at 36); one small build (JetFormer-150P, 128×128) end to end with its 3 seeds; the same command again (every step skipped, the CSV row and folders in place). Elaboration result (2026-10-15): crossbars equal on all 72; the memory lists found two simulator bugs (the DIMM's two bank kinds of one shape counted once, and depths not rounded to the RTL's address fields; fixed, 18 predictions at $I = 256$ rose by 14–56 blocks) and one RTL issue: with $V > 1$ (21 builds) `gemm_top`'s reduction `tree` array is inferred as a many-port memory (24 × 32 bits with 5 read / 12 write ports at $V = 2$, up to 128 × 32 with 149 / 128 at $V = 6$), which the simulator does not have. Fixed the same day (you): the tree is one wide register in both twins; the 64×64 head check with $V = 3$ passed (every event) and the elaboration check passes on all 72 builds |
 | then | pricing (step 3), figures (step 4) |
 
+**The run (2026-10-23 21:26 to 2026-10-26 01:55, 52 h 28 min; your launch):** the 90 builds of the 9 configs (54
+attention, 36 FC) with this driver, seeds 11, 13 and 17. The table above is the plan of the 2026-10-15/16 run of 72
+builds, kept for its set-up.
+- **Two Parmys failures.** JetFormer-150P at 256×256 and 512×256 held a depth-1 memory (the accumulator's so plane at
+  $W = 1$). The RTL fix makes it a register; the two builds were re-run (restore point `5a4d4a8`).
+- **Three killed VPR seeds.** Seeds of 256×256 and 512×256 heads (17.6–18.7 GiB and 3–8 h each) were killed by the
+  server's RAM watchdog. `dse/dse_resume.py` redid them from their netlists, VPR only.
+- **One build mostly unroutable.** FC-2048x256@512×64 failed to route at channel width 300 on 4 of 5 seeds; 15 more
+  seeds ran in parallel (§9.6 item 7).
+- **Pricing.** `dse/run_all.sh` priced every build on 2026-10-26: the priced rows, the energy check, the rankings,
+  the breakdown, the config tables, the figures and the pages.
+
 ## 7 Open (for your review)
 
 1. (resolved 2026-10-15: $N_{EP} = 2d$ in the fixed mapping, §4.2.)
@@ -329,182 +344,253 @@ The module work and its gates are in `architecture.md` §7–§8. The experiment
 6. **The simulator for sensitivity studies** (your idea, 2026-10-16): the assumptions of §9.6 are fixed in the code
    today, and CLB count and Fmax exist only from VTR. Proposal in LEDGER Needs you 19.
 
-## 8 Results (2026-10-22: the row-parallel tiles, 8 configs)
+## 8 Results (2026-10-26: the bit-plane RTL, 9 configs)
 
-> **Status (2026-10-23):** §8–§9 describe the previous head's results: the 2026-10-16 VTR run (pre-bit-plane cycles at
-> $N_E = 2d$), re-priced with the row-parallel tiles on 2026-10-22. The bit-plane head with the DIMM revision
-> (`ip/dimm/spec.md` §10 item 11) replaces them after stage 4; `dse/attn_rows.py`, `config_table.py` and `breakdown.py`
-> price this run at its own mapping explicitly until then.
-
-48 attention builds (6 shapes × 8 configs, VTR seeds 11, 13, 17) and 32 FC rows (the v2 snapshot's 4 shapes × 8
-configs), priced with the row-parallel crossbar tile of §5.1.
-
-**The cycles still use the pre-bit-plane ports** (`BUF` = 40). These rows pay for the row-parallel tile's area without its
-bandwidth, so they are pessimistic for the larger arrays. They stay so until two things are done: the timing pass (the
-10-cycle pass and the bit-plane streams), and a VTR run with the row-parallel XMLs. The CLB, memory and Fmax are those
-of the 2026-10-15/16 VTR runs.
+The rows are the bit-plane head and the bit-plane GEMM as the DSE sweep of 2026-10-23 to 26 synthesized them (§6):
+54 attention builds (6 shapes × 9 configs) and 36 FC builds (4 GEMMs × 9 configs) on the row-parallel arch XMLs,
+priced on 2026-10-26 by `dse/run_all.sh`.
+- **Cycles:** the bit-plane models (§4.4), pinned to the RTL by GATE 2 (2026-10-23).
+- **Energy:** the frozen prices, the crossbar port priced per bit (§5).
+- **Area:** VPR's CLB, crossbar-tile and memory-block counts (the largest over the seeds), the tiles of §5.1. VPR
+  placed exactly the model's crossbar count on all 90 builds.
+- **Fmax:** the mean of seeds 11, 13 and 17 on 89 builds. FC-2048x256@512×64 routes on 6 of 20 seeds at channel
+  width 300; its Fmax is the mean of seeds 11, 31 and 47 (§9.6 item 7).
 
 Every score is the config's value ÷ the worst config's value on the workload, geometric mean over the family's
-workloads: lower is better, and the worst config is 1. The $G$ values are relative to the worst of this run's 8
-configs, so they do not compare with the 2026-10-16 values. Fmax is the mean of the three seeds.
+workloads (§5): lower is better, and the worst config scores 1. $G_{ADP}$ is the geometric mean of the per-workload
+ADP scores, not $G_A \cdot G_D$ (the two agree only where one config is the worst in both on every workload, as
+64×64 is in FC). The $G$ values are relative to the worst of these 9 configs, so they do not compare with earlier
+runs' values.
 
-**Latency vs area per family** (the Pareto fronts; $G_E$ beside):
+### 8.1 FC
 
-| family | front config | $G_A$ | $G_D$ | $G_E$ |
-|---|---|---|---|---|
-| FC | 512×256 | 0.464 | 0.992 | 0.366 |
-| FC | 256×256 | 0.542 | 0.743 | 0.538 |
-| FC | 256×128 | 0.560 | 0.630 | 0.500 |
-| FC | 256×64 | 0.777 | 0.597 | 0.576 |
-| FC | 128×128 | 0.858 | 0.507 | 0.924 |
-| FC | 128×64 | 0.862 | 0.431 | 1.000 |
-| attention | 128×64 | 0.472 | 0.497 | 0.802 |
+| config | $G_A$ | $G_D$ | $G_E$ | $G_{ADP}$ | front |
+|---|---|---|---|---|---|
+| 512×256 | 0.161 | 0.472 | 0.198 | 0.076 | yes |
+| 512×128 | 0.216 | 0.494 | 0.189 | 0.107 | |
+| 256×256 | 0.240 | 0.513 | 0.291 | 0.123 | |
+| 512×64 | 0.242 | 0.569 | 0.231 | 0.138 | |
+| 256×128 | 0.256 | 0.548 | 0.271 | 0.140 | |
+| 256×64 | 0.286 | 0.668 | 0.312 | 0.191 | |
+| 128×128 | 0.482 | 0.716 | 0.500 | 0.345 | |
+| 128×64 | 0.487 | 0.806 | 0.541 | 0.392 | |
+| 64×64 | 1.000 | 1.000 | 1.000 | 1.000 | |
 
-- **FC:** 6 of the 8 configs are on the front, from the smallest area (512×256) to the lowest latency (128×64).
-  - 512×128, the smallest area of the 2026-10-16 front, drops off it. Its tile grew from 15 to 27 cells and is 68 %
-    used (§5.1), so 256×256 now beats it on both axes.
-  - 512×64 (18 cells, 62 % used) is beaten by 256×64.
-- **Attention:** 128×64 has both the smallest area and the lowest latency, so it alone is the front, as on 2026-10-16.
+- **The front is 512×256 alone:** the smallest area and the lowest latency at once.
+- **Every FC build is one pass** of 19–24 cycles ($19 + \lceil \log_2 V \rceil$, §9.3), so the latency differs mostly
+  through Fmax: 165.8–450.6 MHz over the 36 builds. The config means range from 226 MHz at 64×64 (60 crossbars on
+  average) to 414 MHz at 512×256 (2.2).
+- **Area falls as the array grows**, at every step in $R$ and in $C$.
+- **Energy falls at every step in $R$ and from $C$ = 64 to 128.** At $R$ = 256 and 512, $C = 256$ costs 5–7 % more
+  than $C = 128$. The lowest energy is at 512×128 ($G_E$ 0.189), then 512×256 (0.198).
 
-**Across the families: area-delay product** ($x$ = FC, $y$ = attention), ordered by the distance $d$ from the origin:
+### 8.2 Attention
+
+| config | $G_A$ | $G_D$ | $G_E$ | $G_{ADP}$ | front |
+|---|---|---|---|---|---|
+| 128×64 | 0.271 | 0.921 | 0.761 | 0.332 | yes |
+| 256×64 | 0.282 | 0.904 | 0.800 | 0.339 | yes |
+| 512×64 | 0.305 | 0.882 | 0.888 | 0.358 | yes |
+| 64×64 | 0.282 | 0.969 | 0.868 | 0.364 | |
+| 256×128 | 0.491 | 0.739 | 0.827 | 0.484 | yes |
+| 512×128 | 0.527 | 0.758 | 0.918 | 0.532 | |
+| 128×128 | 0.521 | 0.774 | 0.905 | 0.538 | |
+| 512×256 | 0.960 | 0.716 | 0.977 | 0.915 | yes |
+| 256×256 | 1.000 | 0.751 | 0.996 | 1.000 | |
+
+- **The front has five configs**, from the smallest area to the lowest latency: 128×64 → 256×64 → 512×64 → 256×128 →
+  512×256.
+- **The head gets faster as $I = C$ grows,** but its soft logic grows faster:
+
+  | $C$ | cycles (mean over the shapes) | CLBs (config means) | Fmax, MHz (config means) |
+  |---|---|---|---|
+  | 64 | 6.3k | 14.6k–15.2k | 103–113 |
+  | 128 | 4.3k | 26.2k–28.5k | 96–101 |
+  | 256 | 3.3k | 50.9k–55.2k | 78–82 |
+
+  So by ADP the four $C = 64$ configs lead (0.332–0.364), then $C = 128$ (0.484–0.538), then $C = 256$
+  (0.915–1.000).
+- **At a fixed $C$ the rows hardly change the head.**
+  - The cycles agree within 17 cycles (ViT-B/16 at $C = 64$: 12,545–12,562).
+  - The arrays with $R \ge 2C$ have the same CLB count within 0.5 %. The square arrays carry 4–9 % more (15.2k at
+    64×64, 28.5k at 128×128, 55.2k at 256×256), because their DIMM adds in logic. From $R = 2C$ the add runs in the
+    crossbar's rows (`ip/dimm/spec.md` §10 item 11).
+  - The tile grows with $R$, so the area does too. Fmax rises slightly with $R$ at $C = 64$ (108.8 MHz at 128×64,
+    113.4 at 512×64), so 512×64 has the lowest latency of the $C = 64$ configs.
+- **Energy:** $G_E$ runs from 0.761 at 128×64 to 0.996 at 256×256. The passes depend on $I$, their price on $R \times C$
+  (§9.4).
+
+### 8.3 Across the families
+
+The point ($G_{ADP}$ in FC, $G_{ADP}$ in attention), ordered by the distance $d$ from the origin:
 
 | # | config | FC $G_{ADP}$ | attention $G_{ADP}$ | $d$ | FC $G_E$ | attention $G_E$ | front |
 |---|---|---|---|---|---|---|---|
-| 1 | 128×64 | 0.483 | 0.239 | 0.539 | 1.000 | 0.802 | yes |
-| 2 | 256×128 | 0.458 | 0.404 | 0.611 | 0.500 | 0.863 | yes |
-| 3 | 256×64 | 0.602 | 0.288 | 0.667 | 0.576 | 0.838 | |
-| 4 | 128×128 | 0.564 | 0.362 | 0.670 | 0.924 | 0.828 | |
-| 5 | 512×128 | 0.663 | 0.561 | 0.869 | 0.348 | 0.946 | |
-| 6 | 256×256 | 0.524 | 0.793 | 0.950 | 0.538 | 0.911 | |
-| 7 | 512×64 | 0.975 | 0.376 | 1.045 | 0.426 | 0.918 | |
-| 8 | 512×256 | 0.597 | 1.000 | 1.165 | 0.366 | 1.000 | |
+| 1 | 512×64 | 0.138 | 0.358 | 0.383 | 0.231 | 0.888 | yes |
+| 2 | 256×64 | 0.191 | 0.339 | 0.390 | 0.312 | 0.800 | yes |
+| 3 | 256×128 | 0.140 | 0.484 | 0.504 | 0.271 | 0.827 | |
+| 4 | 128×64 | 0.392 | 0.332 | 0.514 | 0.541 | 0.761 | yes |
+| 5 | 512×128 | 0.107 | 0.532 | 0.543 | 0.189 | 0.918 | yes |
+| 6 | 128×128 | 0.345 | 0.538 | 0.639 | 0.500 | 0.905 | |
+| 7 | 512×256 | 0.076 | 0.915 | 0.919 | 0.198 | 0.977 | yes |
+| 8 | 256×256 | 0.123 | 1.000 | 1.008 | 0.291 | 0.996 | |
+| 9 | 64×64 | 1.000 | 0.364 | 1.064 | 1.000 | 0.868 | |
 
-- **The front** is 256×128 (the best in FC) and 128×64 (the best in attention).
-- **256×64 leaves the front.** Its tile grew from 6 to 10 cells (+67 %), against 5 to 6 at 128×64 (+20 %). The cycles
-  and Fmax are unchanged, so 128×64 now beats it in both families.
-- **128×64 is the closest to the origin**, but it has the highest FC energy ($G_E$ 1.000). 256×128 halves that (0.500)
-  at a similar attention energy (0.863 against 0.802).
-- **The R = 512 configs** are 5th, 7th and 8th.
+- **The front**, from the best in FC to the best in attention: 512×256 → 512×128 → 512×64 → 256×64 → 128×64.
+- **512×64 and 256×64 are the closest to the origin,** 1.6 % apart in $d$: a tie.
+  - 512×64 has the lower FC ADP and energy (0.138 and 0.231, against 0.191 and 0.312).
+  - 256×64 has the lower attention ADP and energy (0.339 and 0.800, against 0.358 and 0.888).
+- **The EDAP view** (energy included) orders the cross plane 256×64 ($d$ 0.279), 512×64 (0.321), 128×64 (0.331).
+  Per family it ranks 512×256 → 512×128 → 512×64 first in FC and 128×64 → 256×64 → 64×64 → 512×64 first in attention.
 
-**Before** (2026-10-16: 12 configs, the legacy tiles; in git and in `work/snapshots/results_12cfg_2026-10-22/`):
-- the FC front was 512×128 → 256×128 → 256×64 → 128×64;
-- the attention front was 128×64 alone;
-- the cross front was 256×128, 256×64 and 128×64, with 128×64 and 256×64 tied in $d$ and 256×64 the balanced choice.
+### 8.4 Against the earlier runs
 
-Files: `dse/results/adp/latency_area.json`, `dse/results/adp/dse_la.pdf` (the three panels for a paper), and the
-results page `dse/results/adp/dse_results.html`. The 2026-10-16 version of the page is
-https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR, not yet republished.
+- **2026-10-22** (the 2026-10-16 run's pre-bit-plane cycles at $N_E = 2d$, re-priced with the row-parallel tiles, 8
+  configs):
+  - FC front 512×256 → 256×256 → 256×128 → 256×64 → 128×128 → 128×64;
+  - attention front 128×64 alone;
+  - cross front 128×64 and 256×128.
+- **2026-10-16** (12 configs, the legacy tiles):
+  - FC front 512×128 → 256×128 → 256×64 → 128×64;
+  - attention front 128×64 alone;
+  - cross front 256×128, 256×64 and 128×64.
+- **What changed:**
+  - **FC collapses to one config.** The bit-plane pass makes every FC build one pass of 19–24 cycles; the pre-bit-plane
+    pass took 52–147 cycles, growing with $R$ and $C$. So a large array no longer pays in latency.
+  - **Attention's front widens from one config to five.** The bit-plane head gets faster with $I$. Before, the core was
+    bound by the pre-bit-plane score stream, about $n^2/5$ cycles whatever the array.
+  - **The cross front moves to $C = 64$** with $R$ = 512 and 256.
+
+Files: `dse/results/adp/latency_area.json`, `edap/ranking_{fc,attention,cross}.json`, `breakdown.json`,
+`critical_path.json`, `attn_config_table.md`. Figures: `adp/dse_la.pdf` (the three panels for a paper),
+`adp/dse_la_{fc,attention}.png`, `adp/dse_adp_cross.png`, `adp/dse_critical_path.png`,
+`edap/dse_{fc,attention,pareto,cross}.{png,pdf}`. Pages: `adp/dse_results.html`
+(https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR) and `edap/dse_results_edap.html`
+(https://claude.ai/artifact/Bav6WbouBVykbYQ2sMhN12), both private.
 
 ## 9 Why attention and FC differ
 
-**In short.** FC rewards large crossbars: a larger array holds more weights per tile, so a layer needs fewer tiles and
-less area, at the cost of longer passes. Attention rewards small crossbars: its crossbar count is set by the mapping,
-not by the array size, and each crossbar works on an $I \times I$ window ($I = \min(R, C)$). A larger array adds
-area, energy per pass and soft logic, but no useful work. The counts below are means over each family's workloads;
-the area and energy shares are the splits of `dse/breakdown.py` (attention: the geometric mean of each share over
-its shapes; FC: the share of the total summed over its shapes), all in `dse/results/breakdown.json`.
+**In short.** FC rewards large crossbars. A larger array holds more weights per tile, so a layer needs fewer tiles,
+less area and less energy. With the one-pass bit-plane GEMM it also needs a shallower adder tree, and Fmax rises.
+
+Attention's crossbar count is set by the mapping, not by the array size, and each crossbar works on an $I \times I$
+window ($I = \min(R, C) = C$):
+- a wider window (larger $C$) shortens the head but about doubles its soft logic;
+- a taller array (larger $R$ at the same $C$) adds tile area and energy per pass but no work.
+
+The counts below are means over each family's workloads. The area and energy shares are the splits of
+`dse/breakdown.py` (attention: the geometric mean of each share over its shapes; FC: the share of the total summed over
+its shapes), all in `dse/results/breakdown.json`.
 
 ### 9.1 Architecture: what the crossbars do
 
-- **FC** is a weight-stationary GEMV ($M = 1$): the crossbars store the weight matrix $W$ ($K \times N$), in
-  $V \cdot H = \lceil K/R \rceil \lceil N/C \rceil$ tiles (1 to 64 per build: 30 on average at 128×64, 2 at
-  512×256). A larger array stores more of $W$ per tile.
-- **Attention** multiplies activations by activations ($QK^T$, then $PV$), so neither operand can stay in a
-  crossbar. The tiled DIMM uses the crossbars as element-wise EXP / LOG converters with identity weights, one
-  $I$-wide window per pass. The crossbar count follows the head dimension and the fixed mapping (§4.2: $N_E = d$,
-  $N_{EP} = 2d$, ...): 62 crossbars for $d = 16$, 114 for $d = 32$, 214–233 for $d = 64$ (78, 146 and 278–297 at
-  $N_E = 2d$, the mapping until 2026-10-23), nearly the same at every array size. Of a conversion crossbar's cells,
-  $I^2 / (R C)$ are in use: 100 % at 128×128 and 256×256, 50 % at 128×64, 12.5 % at 512×64.
+- **FC** is a weight-stationary GEMV ($M = 1$). The crossbars store the weight matrix $W$ ($K \times N$) in
+  $V \cdot H = \lceil K/R \rceil \lceil N/C \rceil$ tiles: 1 to 128 per build, 60 on average at 64×64 and 2.2 at
+  512×256. One pass computes the layer. A registered bit-serial mod-256 tree in CLBs adds the $V$ row tiles of each
+  column, plane by plane (`ip/gemm/spec.md`).
+- **Attention** multiplies activations by activations ($QK^T$, then $PV$), so neither operand can stay in a crossbar.
+  - The tiled DIMM uses the crossbars as element-wise EXP / LOG converters with identity weights, one $I$-wide window
+    per pass.
+  - The crossbar count follows the head dimension and the fixed mapping (§4.2: $N_E = d$, $N_{EP} = 2d$, ...): 62–65
+    crossbars for $d = 16$, 114 for $d = 32$, 214–251 for $d = 64$. The config means are 173–188, nearly the same at
+    every array size.
+  - Of a conversion crossbar's cells, $I^2 / (R C)$ are in use: 100 % at the square arrays, 50 % at 128×64, 12.5 % at
+    512×64.
 
 ### 9.2 Area breakdown (VPR counts, the row-parallel tiles)
 
-| config | tile cells | FC: crossbars (mean) | FC: tile / CLB / memory share | attention: crossbars (mean) | attention: tile / CLB / memory share | attention CLBs (mean) |
+| config | tile cells | FC: crossbars (mean) | FC: tile / CLB share | attention: crossbars (mean) | attention: tile / CLB / memory share | attention CLBs (mean) |
 |---|---|---|---|---|---|---|
-| 128×64 | 6 | 30 | 96 / 3 / 1 % | 231 | 11 / 84 / 4 % | 10,441 |
-| 128×128 | 12 | 15 | 97 / 2 / 1 % | 228 | 16 / 80 / 3 % | 12,887 |
-| 256×64 | 10 | 15 | 92 / 7 / 1 % | 227 | 17 / 79 / 4 % | 10,425 |
-| 256×128 | 15 | 8 | 95 / 4 / 1 % | 225 | 20 / 77 / 3 % | 12,892 |
-| 256×256 | 25 | 4 | 95 / 4 / 1 % | 225 | 23 / 74 / 2 % | 17,521 |
-| 512×64 | 18 | 8 | 88 / 11 / 0 % | 226 | 27 / 70 / 4 % | 10,424 |
-| 512×128 | 27 | 4 | 94 / 5 / 0 % | 224 | 30 / 67 / 3 % | 12,869 |
-| 512×256 | 36 | 2 | 94 / 5 / 1 % | 224 | 30 / 67 / 2 % | 17,532 |
+| 64×64 | 6 | 60 | 42 / 58 % | 188 | 6.5 / 89.8 / 3.5 % | 15,201 |
+| 128×64 | 6 | 30 | 46 / 54 % | 180 | 6.5 / 89.7 / 3.7 % | 14,624 |
+| 128×128 | 12 | 15 | 43 / 57 % | 178 | 6.7 / 90.7 / 2.6 % | 28,525 |
+| 256×64 | 10 | 15 | 58 / 42 % | 177 | 10.3 / 86.1 / 3.6 % | 14,602 |
+| 256×128 | 15 | 7.5 | 53 / 47 % | 174 | 8.8 / 88.5 / 2.7 % | 26,233 |
+| 256×256 | 25 | 4 | 48 / 52 % | 175 | 7.2 / 90.8 / 2.0 % | 55,216 |
+| 512×64 | 18 | 8.5 | 79 / 21 % | 176 | 17.1 / 79.6 / 3.3 % | 14,611 |
+| 512×128 | 27 | 4.2 | 64 / 36 % | 173 | 14.6 / 82.8 / 2.5 % | 26,300 |
+| 512×256 | 36 | 2.2 | 68 / 32 % | 174 | 10.7 / 87.2 / 2.1 % | 50,889 |
 
-- **FC area is crossbar tiles** (88–97 %). A tile takes 6 grid cells at 128×64 and 36 at 512×256: 6× the grid area
-  for 16× the crossbar cells. So a larger array stores a weight in less area, and FC area falls from 128×64
-  ($G_A$ 0.86) to 512×256 (0.46).
-  - Not at every step. At $C = 64$ and 128, $R = 512$ takes more area than $R = 256$ ($G_A$ 0.78 → 0.85 and
-    0.56 → 0.59).
-  - Its 519 input pins make the tile 9 cells tall, and its local input crossbar adds 41 % and 22 % to the logic.
-    The area then needs just over one or two columns (1.23 and 2.04), so the last column is mostly empty (§5.1).
-  - Under the legacy tiles (2026-10-16), FC area fell at every step.
-- **Attention area is soft logic** (CLB 67–84 %). The CLB count follows the datapath width $I$: about 10.4k at
-  $C = 64$, 12.9k at $C = 128$, 17.5k at $C = 256$ (VPR's counts, unchanged). On top of it, the crossbar tiles grow
-  with the array (11 % of the area at 128×64, 30 % at 512×256). So attention area rises with the array size.
+- **FC area is crossbar tiles plus the adder tree** (tiles 42–79 %).
+  - The bit-plane GEMM has no memory blocks.
+  - Its tree and output registers grow with $V \cdot N$: 1,803 flip-flops at $V = 4$ for $N = 256$, 16,148 at $V = 32$.
+    So CLBs are 58 % of the area at 64×64 (503 CLBs on average) and 21 % at 512×64 (40).
+  - Fewer, larger tiles save both. FC area falls from 64×64 ($G_A$ 1.0) to 512×256 (0.161) at every step: unlike the
+    2026-10-22 rows, $R = 512$ now costs less than $R = 256$ at every $C$.
+- **Attention area is soft logic** (CLB 80–91 %).
+  - The CLB count follows the datapath width $I$: about 14.6k at $C = 64$, 26–28.5k at $C = 128$ and 51–55k at
+    $C = 256$ (VPR's counts).
+  - The tiles add 6.5–17 %, the most at 512×64 (17 %), whose 18-cell tile has 12.5 % of its crossbar cells in use.
+    Memory blocks add 2–4 %.
+- **Memory blocks:** VPR packs fewer than the simulator predicts on 53 of 54 attention builds (−51 to +2 blocks, −16 to
+  0 %). The area uses VPR's count; the prediction is an estimate (user, 2026-10-26).
 
 ### 9.3 Latency breakdown ($D = T / F_{max}$)
 
-- **FC:** one pass per tile, 52–147 cycles, growing with $R$ and $C$: each pass streams $\min(R, K)$ input rows in and
-  $\min(C, N)$ outputs out through the pre-bit-plane port. Fmax 379–451 MHz: the designs are tiny (4–20 CLBs). Several
-  builds report the same 450.6 MHz, which suggests the crossbar block's own timing sets it (an inference, not
-  checked).
-- **Attention:** 12k–20k cycles, in two parts measured in the simulator:
-  1. **The projection stream.** Every token passes through the one GEMM copy ($P_{proj} = 1$) at $T_p$ cycles (§4.4:
-     the X load of $\min(d_m, R)$ rows, or the drain of all $C$ columns since 2026-10-18), so the projections end at
-     $n\,T_p$ (within 28 cycles of the simulator's last projection output on all 48 builds; with the load alone the
-     formula was 7 cycles exact before the drain rule). That is a median 56 % of the cycles (36–81 %). It grows with
-     $R$ while $d_m > R$: for BERT-base ($d_m = 768$), 4.4k cycles at $R = 128$ and 14.2k at $R = 512$; for
-     BERT-Tiny ($d_m = 128$) it stays at 4.4k up to $C = 128$ and reaches 6.8k at $C = 256$, where the drain paces it.
-  2. **The core.** Bound by the score stream into the online softmax (one pre-bit-plane port, about $n^2/5$ cycles), which
-     does not depend on the array size. A smaller $I$ means smaller query runs ($S = \min(n, I)$) that overlap the
-     projection stream better: BERT-Tiny takes 7,752 cycles at 128×64 and 9,405 at 128×128.
-
-  Fmax is 114–131 MHz (config means), set by the 10k–18k-CLB soft logic; it falls as $C$ grows (about 130 MHz at
-  $C = 64$, 124 at 128, 114 at 256).
-
+- **FC: one pass,** $T = 19 + \lceil \log_2 V \rceil$ = 19–24 cycles: the input load (1), the compute (8 planes), the
+  drain (1), the tree ($\lceil \log_2 V \rceil + 1$) and the output stream (8).
+  - Fmax falls as the tile count grows: 226 MHz on average at 64×64 (60 tiles), 414 at 512×256 (2.2).
+  - Eight builds reach 450.6 MHz, the crossbar block's own limit: 2.14 ns pin to pin in the arch XML, plus a
+    register's clock-to-Q and setup.
+- **Attention:** 619–12,562 cycles per build, set by the passes:
+  1. **The projection stream.** One token per pass period through the one GEMM copy ($P_{proj} = 1$; §4.4), so the
+     projections end at a median 40 % of the cycles (20–54 %).
+  2. **The core.** $R_b B$ key blocks, each at least the score stream ($8 S B_{kv} / I$ cycles; §4.4). It shrinks as
+     $I$ grows, and the head with it: ViT-B/16 takes 12.5k, 7.8k and 6.0k cycles at $C$ = 64, 128 and 256.
+  3. **Fmax.** 103–113 MHz at $C = 64$, 96–101 at $C = 128$, 78–82 at $C = 256$ (config means; 68.9–128.5 MHz per build),
+     set by the 5.6k–69k-CLB soft logic.
 - **The config tables and the critical path** (`dse/config_table.py`, user 2026-10-18; output
   `dse/results/attn_config_table.md` and, per build, `dse/results/critical_path.json`). Every number is the
   geometric mean over the six heads unless said otherwise.
   1. *The chain:* each config relative to a reference (default the table's best ADP): area, cycles, Fmax, latency
      $=$ cycles $/$ Fmax, ADP $=$ area $\times$ latency, energy and EDAP $=$ energy $\times$ ADP. The columns multiply
-     exactly, because the geometric mean of a product is the product of the geometric means; the ADP and EDAP columns
-     are the ratios of the configs' $G_{ADP}$ / $G_{EDAP}$, so they order the configs as the rankings do.
+     exactly, because the geometric mean of a product is the product of the geometric means.
   2. *What is inside:* per head the crossbar, CLB and BRAM area and their total (mm², VPR counts as in §9.2), the
-     energy (nJ, the priced ledger), the cycles on the head's critical path by kind, the head's cycles $T$ and Fmax
-     (MHz). The parts are geometric means too, so they come close to their total but do not add up to it exactly.
-  3. *The critical path* (`simulator.md` §3.1, traced times): the simulator's times carry their history, every `max`
-     keeps the winning input's chain and every added latency is a labeled segment, so a head's `done` carries the
-     one chain of waits that set it, from the start to the last output word, and the segments' cycles add up to
-     $T$ exactly. A segment is labeled by the module it is in (its role: gemm, qk, sm, pv, acc, ctrl) and by its
-     kind: *DPE load* (a pass's input burst, $\lceil 8\,ROWS\_USED / BUF \rceil$ words into a crossbar), *DPE compute*
-     (the $P$ bit-slices, the shift-accumulate, the ACAM and the hand-overs), *DPE drain* (the first output word, and
-     the drain words a consumer takes), *stream* (the words of a port, or a FIFO read one word per cycle: the pre-bit-plane
-     paths between modules), *logic* (every other named latency: trees, registers, decisions, the writers, and the
-     start's cycle). Table 3 gives the shares of $T$ by kind and by module (the mean over the heads of each share),
-     the per-head tables the same for one config, and the FC table the one-pass rows. A cycle that two inputs set
-     together is charged to the first the model names (a tie): the breakdown is exact for the path it follows. Where
-     a stream feeds a crossbar directly (the GEMM's output into a DIMM converter), the chain records the crossbar's
-     load, not the producer's words; the X bus's words are the projection crossbar's load.
-     The results page shows table 3 as stacked bars (`dse/plot_dse.py` `dse_critical_path.png`: attention by kind and by
-     module, FC by kind) with the tables beneath (`dse/results_page.py`).
+     energy (nJ, the priced ledger), the cycles on the head's critical path by kind, the head's cycles $T$ and Fmax.
+  3. *The critical path* (`simulator.md` §3.1, traced times). A head's `done` carries the one chain of waits that set
+     it, and the segments' cycles add up to $T$ exactly. A segment is labeled by its module (gemm, qk, sm, pv, acc,
+     ctrl) and by its kind:
+     - *DPE load:* a pass's input planes;
+     - *DPE compute:* the $P$ planes, the shift-accumulate, the ACAM and the hand-overs;
+     - *DPE drain:* the output planes a consumer takes;
+     - *stream:* the plane words between modules and the FIFO reads;
+     - *logic:* every other named latency.
+
+     The results page shows the shares as stacked bars (`dse_critical_path.png`).
+  - **Results:**
+    - *By kind:* DPE compute is 44–66 % of the attention cycles: 64–66 % at $C = 64$, 44 % at $C = 128$, where logic is
+      48 %, and 56 % at $C = 256$.
+    - *By module:* the QK DIMM leads at $C = 64$ (55–56 %), the accumulator at $C = 128$ (47 %), the projections at
+      $C = 256$ (50 %).
+    - *FC:* the one pass splits into compute and the output stream (36–41 % each), the tree's logic (8–19 %), and load
+      and drain (5 % each).
 
 ### 9.4 Energy breakdown
 
 - **The pass price (§5; 2026-10-17):** the whole array fires on every pass (the cells and the ACAM at the full
-  $R \times C$, the output buffer and the drain), and only the rows in use are read. An attention pass therefore costs
-  13.9 pJ at 128×64 and 70.7 pJ at 512×256 on average (the full array would be 14.8 and 74.9), and 17.8 pJ at
-  512×64 (24.4 as the full array): a conversion on an $R > C$ array reads $I$ of its $R$ rows.
-- **FC:** the DPE passes are 69–82 % of the energy, the CLB adds 6–23 % (the adder tree, so only with $V > 1$), the
-  passes' port traffic 7–17 %. The pass count falls with the array size (30 to 2 per build) faster than the price
-  rises, so FC energy falls as the array grows: the same direction as its area.
-- **Attention:** the DPE passes are 54–63 %, the CLB adds and compares 32–40 %, the port traffic 4–5 %, the memory
-  bytes under 1 %. The pass count depends on $I$ only (about 62k at $I = 64$, 31k at 128, 16k at 256), so at a fixed
-  $I$ the energy rises with $R$: the cells and the ACAM grow with the array, the work does not.
+  $R \times C$, the output buffer and the drain), and only the rows in use are read. On average an attention pass costs:
+  - 13.2 pJ at 64×64, 14.7 pJ at 128×64 and 73.7 pJ at 512×256;
+  - 18.6 pJ at 512×64, against 24.4 as the full array: a conversion on an $R > C$ array reads $I$ of its $R$ rows.
+- **FC:**
+  - the DPE passes are 68–82 % of the energy, the CLB adds 6–25 % (the tree, so only with $V > 1$), the port traffic
+    6–16 % and the memory bytes 0.3–1.7 %;
+  - the pass count is the tile count, which falls faster than the price rises, so FC energy falls as the array grows.
+- **Attention:**
+  - the DPE passes are 53–73 % of the energy, the CLB adds and compares 19–41 %, the port traffic 5–8 % and the memory
+    bytes under 1 %;
+  - the pass count depends on $I$ only (about 62k at $I = 64$, 31–32k at 128, 16k at 256), so at a fixed $I$ the energy
+    rises with $R$: the cells and the ACAM grow with the array, the work does not.
 
 ### 9.5 What follows
 
-The two families pull in opposite directions: FC towards large arrays (area and energy), attention towards small
-ones (area, latency and Fmax). The cross-family front therefore sits in the middle: 256×128 and 128×64 since
-2026-10-22 (256×128, 256×64 and 128×64 with the legacy tiles).
+The two families pull in opposite directions:
+- FC goes to the largest array: 512×256 wins area, latency and energy at once.
+- Attention goes to the narrow arrays: at $C = 64$ the soft logic is smallest, and the latency a wider window buys
+  costs more area than it saves.
+
+Across the families the front holds the five configs of §8.3, closest to the origin at $C = 64$ with $R$ = 512 or 256
+(512×64 and 256×64 tie in $d$). The $R = 512$ arrays with wider windows (512×128, 512×256) stay on the front through
+their FC scores, and 128×64 through its attention score.
 
 ### 9.6 The modeling assumptions behind the difference (each could be revisited)
 
@@ -514,16 +600,29 @@ ones (area, latency and Fmax). The cross-family front therefore sits in the midd
 2. **The pass price:** the whole array fires on every pass (the cells and the ACAM at the full $R \times C$), and only
    the rows in use are read (2026-10-17; before, both sides were priced as the full array). The fixed part, cells plus
    ACAM, is what makes a large array expensive per pass whatever the window.
-3. **One projection copy** ($P_{proj} = 1$). The X stream is serial, 5 bytes per cycle per copy, which makes the
-   projections half of the attention cycles.
-4. **The pre-bit-plane ports.** They bound both the score stream (the core's $n^2/5$) and the projection load. Since
-   2026-10-22 the area already pays for the row-parallel ports ($R$ pins in, $C$ out; §5.1) while the cycles do not
-   yet use them: the timing pass will give the larger arrays their bandwidth.
-5. **FC is a single GEMV** ($M = 1$, the v2 snapshot, from v2's RTL before the tree fix). Its latency is one pass;
-   a batched FC would weigh the weight load differently.
-6. **Area** prices every used grid cell at the routing-aware CLB tile; the crossbar tile follows the row-parallel
-   rule (§5.1: whole columns of a pin-set height, so tall, narrow arrays leave a column mostly empty); CLB and memory
-   counts come from VPR, and Fmax from VTR (the mean of three seeds), both from the runs with v2's arch XMLs.
+3. **One projection copy** ($P_{proj} = 1$). The X stream is one token per pass period, so the projections end at a
+   median 40 % of the attention cycles.
+4. **(Resolved 2026-10-23) The ports.** The cycles, the area and the RTL now all use the row-parallel interface ($R$
+   bits in, $C$ out per cycle, as bit planes). Until then the pre-bit-plane ports bounded the score stream (about
+   $n^2/5$) and the projection load.
+5. **FC is a single GEMV** ($M = 1$), synthesized on its own. Its $K$ activation bits are chip pins, so the
+   $K = 2048$ builds sit on a 75 × 75 chip whose I/O ring is full. A batched FC, or one fed from on-chip memory,
+   would weigh the latency and the routing differently.
+6. **Area and Fmax come from VTR:** VPR's counts and Fmax from the sweep of 2026-10-23/26 on the row-parallel XMLs,
+   Fmax the mean of three seeds. Each used grid cell is priced at the routing-aware CLB tile. The crossbar tile follows
+   the row-parallel rule (§5.1: whole columns of a pin-set height, so tall, narrow arrays leave a column mostly empty).
+   The memory blocks are VPR's count (the model predicts more on 53 of 54 builds).
+7. **The crossbar tile's pins at 512×64.**
+   - The tile's data pins are not swappable (2026-10-23: VPR's post-route pin fix-up aborted with swappable pins).
+   - The tile rule gives each tile row a CLB's 60 pins, spread over the tile's edge: 23.6 input pins per edge spot on
+     the 2 × 9 tile of 512×64, the most of the 9 tiles, against 15 per CLB side.
+   - FC-2048x256@512×64 (16 of these tiles) routes on 6 of 20 seeds at channel width 300. VPR stacks 6–7 of its tiles
+     in one column, and the overloaded wires lie along that column (`LEDGER.md` Needs you 27 (f)). The likely reason is
+     the narrow tile's pin density with fixed pins; that is not proven inside VPR.
+   - Its circuit is the same template and RTL as every FC build. Its Fmax is the mean of seeds 11, 31 and 47, 272.4
+     MHz: the first two of 15 more seeds, run in parallel, to finish routing (your pick, made before the results). The
+     mean of all six routed seeds is 274.7 MHz, and no rank or front depends on the choice.
+
 
 ---
 
