@@ -11,8 +11,8 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
   to finish (31 after 63 s, 47 after 79 s); 29, 41 and 67 are noted "routed, not counted" (`vtr_dse.SEED_PICK`).
   The mean of all six routed seeds would be 274.7 MHz. No rank or front moves: 512×64's FC $G_D$ +1.7 %, its FC ADP
   0.135 → 0.138 (still 4th), its cross-family distance 0.3827 → 0.3835 (still 1st, 1.6 % ahead of 256×64), FC
-  EDAP 0.031 → 0.032 (still 3rd). Both pages republished (ADP version 22, EDAP version 4). Open: the write-up of
-  `experiment.md` §8–9, the commit (27 (h)).
+  EDAP 0.031 → 0.032 (still 3rd). Both pages republished (ADP version 22, EDAP version 4). 15:40: written up in
+  `experiment.md` §8–9 and committed, `a4cca72` (44 files); your push: `! git push origin main`.
 - **2026-10-26 12:15, the two extra seeds of FC-2048x256@512×64 are unroutable too** (your decision: "route two other
   seeds for this build only"). Seeds 19 and 23 ended "unroutable with a channel width factor of 300" (25 and 13
   overused nodes, 5 min each), as 13 and 17 had: the build routes on 1 of 5 seeds. Its row keeps seed 11 alone
@@ -508,7 +508,7 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
       killed seeds included.** So: the driver exits → the queued resume tool redoes the killed seeds → the merge of
       the two fixed rows and `dse_resume.py --scan` → `bash v3/dse/run_all.sh` → the write-up. No pricing on a
       partial table. (Done 2026-10-26 08:20: the log entry of 08:20.)
-    - (h) **After the results (2026-10-26):** 27 (a') decided (VPR is the reference) and the two pages published
+    - (h) (done 2026-10-26 15:40: the write-up and commit `a4cca72`; your push.) **After the results (2026-10-26):** 27 (a') decided (VPR is the reference) and the two pages published
       (https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR, https://claude.ai/artifact/Bav6WbouBVykbYQ2sMhN12; private).
       Open: 27 (f) after the extra seeds (above); the write-up of `docs/experiment.md` §8–9 on the new results (the
       pages' prose is already computed from the data); the commit of the results, the pipeline changes, the watcher
@@ -2114,6 +2114,16 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
   figures, both pages; attention outputs byte-identical. Scores: 512×64 FC $G_D$ 0.5601 → 0.5694, FC ADP 0.1353 →
   0.1376, cross distance 0.3827 → 0.3835, FC EDAP 0.0312 → 0.0317; every order and front unchanged. Republished:
   ADP version 22, EDAP version 4. Patches: `work/tmp/patch_seed_pick.py`, `patch_ledger_pick.py`.
+- 2026-10-26 15:40 **`experiment.md` §8–9 written on the results; committed `a4cca72`** (you: "write the experiment
+  and commit changes"). §8: the FC, attention and cross-family tables from `latency_area.json` and the EDAP rankings,
+  the comparison with the 2026-10-22 and 2026-10-16 runs; §9: architecture, area, latency (with the critical path),
+  energy, the assumptions (item 7: the 512×64 tile's pins and the FC seed pick); the status lines of §2.1, §3.1,
+  §4.4, §5 and §6 (the run's record). Every number re-read from `dse/results/` (`work/tmp/writeup_numbers.txt`).
+  Found while writing: the attention "ADP" figures of the 08:20 entries (0.249, 0.255, 0.269, 0.273; 0.36–0.40;
+  0.69–0.75) were $G_A \cdot G_D$; $G_{ADP}$, the geometric mean of the per-workload ADP scores, is 0.332, 0.339,
+  0.358, 0.364; 0.48–0.54; 0.92–1.0 (the same order; FC's agree, 64×64 being the worst in both). Corrected here,
+  in CLAUDE.md and in the memories; the pages always printed $G_{ADP}$. Commit `a4cca72`: 43 tracked files and
+  `dse/dse_resume.py` (the strays `arch.info`, `rtl_flow/CLAUDE.md` left out). Patch `work/tmp/patch_experiment.py`.
 - 2026-10-24 14:45 **The watcher counts the sweep's rows again.** Its reports said "0 / 90 builds complete" since the
   fix: `dse_watch.py` kept only CSV rows whose hash equals the current circuit's, and the fix changed the 54 attention
   hashes while the running driver keeps its old ones. A row now also counts when its run folder exists on disk
