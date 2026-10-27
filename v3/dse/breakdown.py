@@ -11,10 +11,14 @@
   the mean price paid per pass (the full-array price beside it), and for attention the share of a conversion
   crossbar's cells in use (I x I of R x C) and the cycle at which the projections end (from the Report's events)
 
-How a split is summarized over a family's shapes (user, 2026-10-17): attention takes the geometric mean of each
-share over its 6 shapes; FC takes the share of the total summed over its 4 shapes, because several FC builds have no
-memory block and no CLB add, and a geometric mean of a share that is 0 on one shape is 0.
-Inputs: dse/data.py (the priced attention builds and FC rows of the design space, dse/space.py).
+How a split is summarized over a family's shapes (user, 2026-10-27, "always use geomean"): both families take the
+geometric mean of each part's share over the shapes, scaled so the parts sum to 100 %. A part that is 0 on a shape
+(FC's memory blocks everywhere, its CLB adds where V = 1) has a geometric mean of 0; the split then records on how many
+shapes it is absent (`absent`) and its geometric mean over the shapes where it is present (`present`). Until
+2026-10-27 FC took the share of the total summed over its 4 shapes. The figures' bar heights are the G ratios
+(`x_lowest`: a config's G_A, G_E and G_D over the lowest config's, from dse/rank.py's adp/latency_area.json, written
+before this script in run_all.sh), so the lowest bar is 1.
+Inputs: dse/data.py (the priced attention builds and FC rows of the design space, dse/space.py), adp/latency_area.json.
 Usage: python3 v3/dse/breakdown.py          # dse/results/breakdown.json; the split tables and the means on stdout
 """
 from __future__ import annotations
@@ -58,33 +62,51 @@ def num(r: dict, key: str) -> float:
     return float(v) if v not in ("", None) else 0.0
 
 
-def summarize(parts: list, family: str) -> dict:
-    """parts: one {part: amount} per shape -> {part: share} over the family (geometric mean of the per-shape shares
-    for attention; the share of the summed amounts for FC), plus how it was done."""
+def geomean(xs: list) -> float:
+    return math.exp(sum(math.log(x) for x in xs) / len(xs))
+
+
+def summarize(parts: list) -> dict:
+    """parts: one {part: amount} per shape -> {part: share} over the family: the geometric mean of each part's share
+    over the shapes, scaled so the parts sum to 1 (user, 2026-10-27). A part that is 0 on some shape gets 0; `absent`
+    counts those shapes and `present` is its geometric mean over the others. Plus how it was done and the shape count."""
+    if not parts:
+        raise ValueError("no shapes")
     keys = list(parts[0])
-    if family == "attention":
-        out = {}
-        for k in keys:
-            xs = [p[k] / sum(p.values()) for p in parts]
-            if min(xs) <= 0:
-                raise ValueError(f"a {k} share of 0, no geometric mean")
-            out[k] = math.exp(sum(math.log(x) for x in xs) / len(xs))
-        return dict(out, method="geometric mean of the per-shape shares")
-    total = sum(sum(p.values()) for p in parts)
-    return dict({k: sum(p[k] for p in parts) / total for k in keys}, method="share of the total summed over the shapes")
+    shares = {k: [p[k] / sum(p.values()) for p in parts] for k in keys}
+    raw = {k: (geomean(xs) if min(xs) > 0 else 0.0) for k, xs in shares.items()}
+    total = sum(raw.values())
+    if total <= 0:
+        raise ValueError("every part is 0 on some shape: nothing to scale")
+    absent = {k: sum(1 for x in xs if x <= 0) for k, xs in shares.items() if min(xs) <= 0}
+    present = {k: geomean([x for x in shares[k] if x > 0]) for k in absent if any(x > 0 for x in shares[k])}
+    return dict({k: v / total for k, v in raw.items()}, method="geometric mean of each share over the shapes, scaled "
+                "to 100 %", shapes=len(parts), absent=absent, present=present)
 
 
-def areaSplit(rs: list, R: int, C: int, family: str) -> dict:
+def areaSplit(rs: list, R: int, C: int) -> dict:
     """The DPE tiles, the CLBs and the memory blocks of each build, in grid cells (areaByComponent)."""
     cells = [areaByComponent(int(r["clb_count"]), int(r["wc_vtr"]), int(r["mem_blocks"]), R, C)["cells"] for r in rs]
-    return summarize([dict(dpe=c["xbar"], clb=c["clb"], mem=c["mem"]) for c in cells], family)
+    return summarize([dict(dpe=c["xbar"], clb=c["clb"], mem=c["mem"]) for c in cells])
 
 
-def energySplit(rs: list, family: str) -> dict:
+def energySplit(rs: list) -> dict:
     """The DPE passes, the CLB adds + compares, the block-RAM port traffic of the passes, the memory bytes."""
     return summarize([dict(dpe=num(r, "e_pass_pj"), clb=num(r, "e_adds_pj") + num(r, "e_cmp_pj"),
-                           traffic=num(r, "e_traffic_pj"), mem=num(r, "e_mem_pj") + num(r, "e_ser_pj")) for r in rs],
-                     family)
+                           traffic=num(r, "e_traffic_pj"), mem=num(r, "e_mem_pj") + num(r, "e_ser_pj")) for r in rs])
+
+
+def gRatios() -> dict:
+    """{family: {config: {area, energy, latency}}}: each config's G_A, G_E and G_D over the lowest config's
+    (dse/rank.py's adp/latency_area.json): the bar heights of the split figures, the lowest config 1."""
+    la = json.loads((RESULTS / "adp" / "latency_area.json").read_text())
+    out = {}
+    for fam in ("fc", "attention"):
+        cs = la[fam]["configs"]
+        lo = {k: min(c[k] for c in cs) for k in ("G_A", "G_E", "G_D")}
+        out[fam] = {c["config"]: dict(area=c["G_A"] / lo["G_A"], energy=c["G_E"] / lo["G_E"],
+                                      latency=c["G_D"] / lo["G_D"]) for c in cs}
+    return out
 
 
 def projectionsEnd(n: int, dm: int, d: int, R: int, C: int) -> tuple:
@@ -96,6 +118,7 @@ def projectionsEnd(n: int, dm: int, d: int, R: int, C: int) -> tuple:
 
 def perConfig(rows: list, family: str) -> dict:
     out = {}
+    xl = gRatios()[family]
     for R, C in CONFIGS:
         cfg = f"{R}x{C}"
         rs = [r for r in rows if r["config"] == cfg]
@@ -108,7 +131,7 @@ def perConfig(rows: list, family: str) -> dict:
                  fmax_mhz=mean(lambda r: float(r["fmax_mhz"])), passes=mean(lambda r: int(r["passes"])),
                  pass_price_pj=mean(lambda r: num(r, "e_pass_pj") / int(r["passes"])),      # paid, the rows in use read
                  pass_price_full_pj=prices.passEnergyPj(p)["total"],                          # every row read
-                 area_split=areaSplit(rs, R, C, family), energy_split=energySplit(rs, family))
+                 area_split=areaSplit(rs, R, C), energy_split=energySplit(rs), x_lowest=xl[cfg])
         if family == "attention":
             I = min(R, C)
             o["used_cells"] = I * I / (R * C)
@@ -118,10 +141,15 @@ def perConfig(rows: list, family: str) -> dict:
 
 def printSplit(res: dict, family: str, key: str, parts: tuple) -> None:
     method = res[family]["128x64"][key]["method"]
-    print(f"== {family} {key.replace('_', ' ')} per config, % ({method})")
-    print("  " + f"{'R x C':9s}" + "".join(f"{p:>9s}" for p in parts))
+    what = key.split("_")[0]
+    print(f"== {family} {what} split per config, % ({method}); the bar: {what} x the lowest config")
+    print("  " + f"{'R x C':9s}" + "".join(f"{p:>9s}" for p in parts) + f"{'x lowest':>10s}")
     for cfg, o in res[family].items():
-        print("  " + f"{cfg:9s}" + "".join(f"{100 * o[key][p]:9.1f}" for p in parts))
+        s = o[key]
+        note = "".join(f"  {p}: 0 on {m} of {s['shapes']} shapes"
+                       + (f" ({100 * s['present'][p]:.1f} % where present)" if p in s["present"] else "")
+                       for p, m in s["absent"].items())
+        print("  " + f"{cfg:9s}" + "".join(f"{100 * s[p]:9.1f}" for p in parts) + f"{o['x_lowest'][what]:10.2f}" + note)
 
 
 def main() -> int:

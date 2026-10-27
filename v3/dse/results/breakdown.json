@@ -10,17 +10,30 @@
    "pass_price_pj": 13.177750000000001,
    "pass_price_full_pj": 13.177750000000001,
    "area_split": {
-    "dpe": 0.41727035641842947,
-    "clb": 0.5827296435815705,
+    "dpe": 0.4415991026040821,
+    "clb": 0.5584008973959179,
     "mem": 0.0,
-    "method": "share of the total summed over the shapes"
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "mem": 4
+    },
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.6777389559018504,
-    "clb": 0.25407570409239927,
-    "traffic": 0.06517279542553356,
-    "mem": 0.003012544580216721,
-    "method": "share of the total summed over the shapes"
+    "dpe": 0.6860107725965973,
+    "clb": 0.2445167661701992,
+    "traffic": 0.06596823061861151,
+    "mem": 0.0035042306145920627,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 6.195712818168649,
+    "energy": 5.302513391435133,
+    "latency": 2.117010668542601
    }
   },
   "128x64": {
@@ -33,17 +46,30 @@
    "pass_price_pj": 14.783150000000001,
    "pass_price_full_pj": 14.783150000000001,
    "area_split": {
-    "dpe": 0.4585987261146497,
-    "clb": 0.5414012738853503,
+    "dpe": 0.45471191255558513,
+    "clb": 0.5452880874444148,
     "mem": 0.0,
-    "method": "share of the total summed over the shapes"
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "mem": 4
+    },
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.6959160160333506,
-    "clb": 0.20908909285382832,
-    "traffic": 0.0894800609664512,
-    "mem": 0.005514830146369822,
-    "method": "share of the total summed over the shapes"
+    "dpe": 0.7136148473441745,
+    "clb": 0.1881306458209943,
+    "traffic": 0.09175575583226894,
+    "mem": 0.006498751002562284,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 3.016379827503606,
+    "energy": 2.870563829490027,
+    "latency": 1.705444526214866
    }
   },
   "128x128": {
@@ -56,17 +82,30 @@
    "pass_price_pj": 27.6655,
    "pass_price_full_pj": 27.6655,
    "area_split": {
-    "dpe": 0.42679312388855956,
-    "clb": 0.5732068761114404,
+    "dpe": 0.4580892120604864,
+    "clb": 0.5419107879395135,
     "mem": 0.0,
-    "method": "share of the total summed over the shapes"
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "mem": 4
+    },
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.7036444418460311,
-    "clb": 0.22593643086044046,
-    "traffic": 0.0644599401208936,
-    "mem": 0.005959187172634693,
-    "method": "share of the total summed over the shapes"
+    "dpe": 0.7230214526540548,
+    "clb": 0.20370669748412,
+    "traffic": 0.06623504254780997,
+    "mem": 0.007036807314015203,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 2.9887743774869273,
+    "energy": 2.6521650460924344,
+    "latency": 1.5152532623380692
    }
   },
   "256x64": {
@@ -79,17 +118,34 @@
    "pass_price_pj": 17.99395,
    "pass_price_full_pj": 17.99395,
    "area_split": {
-    "dpe": 0.5830903790087464,
-    "clb": 0.41690962099125367,
+    "dpe": 0.648099394450948,
+    "clb": 0.35190060554905195,
     "mem": 0.0,
-    "method": "share of the total summed over the shapes"
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "mem": 4
+    },
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.724371590266422,
-    "clb": 0.1386640710773382,
-    "traffic": 0.1275322648981477,
-    "mem": 0.009432073758092173,
-    "method": "share of the total summed over the shapes"
+    "dpe": 0.8396144969302968,
+    "clb": 0.0,
+    "traffic": 0.1478218360212838,
+    "mem": 0.012563667048419446,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "clb": 1
+    },
+    "present": {
+     "clb": 0.13220651856042856
+    }
+   },
+   "x_lowest": {
+    "area": 1.7748581279925792,
+    "energy": 1.653631033055722,
+    "latency": 1.414300656393087
    }
   },
   "256x128": {
@@ -102,17 +158,34 @@
    "pass_price_pj": 32.1863,
    "pass_price_full_pj": 32.1863,
    "area_split": {
-    "dpe": 0.5294117647058824,
-    "clb": 0.47058823529411764,
+    "dpe": 0.5376292871602354,
+    "clb": 0.4623707128397647,
     "mem": 0.0,
-    "method": "share of the total summed over the shapes"
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "mem": 4
+    },
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.7425515067922859,
-    "clb": 0.15893317941568405,
-    "traffic": 0.08770451428780426,
-    "mem": 0.010810799504225872,
-    "method": "share of the total summed over the shapes"
+    "dpe": 0.8811788743935491,
+    "clb": 0.0,
+    "traffic": 0.10407812047034037,
+    "mem": 0.014743005136110529,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "clb": 1
+    },
+    "present": {
+     "clb": 0.15159405008103027
+    }
+   },
+   "x_lowest": {
+    "area": 1.5869641010234357,
+    "energy": 1.4348839228785335,
+    "latency": 1.1597559945883658
    }
   },
   "256x256": {
@@ -125,17 +198,34 @@
    "pass_price_pj": 60.571000000000005,
    "pass_price_full_pj": 60.571000000000005,
    "area_split": {
-    "dpe": 0.48484848484848486,
-    "clb": 0.5151515151515151,
+    "dpe": 0.5823688698754002,
+    "clb": 0.41763113012459985,
     "mem": 0.0,
-    "method": "share of the total summed over the shapes"
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "mem": 4
+    },
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.7625191216735463,
-    "clb": 0.1626096480806381,
-    "traffic": 0.0638103535345111,
-    "mem": 0.011060876711304414,
-    "method": "share of the total summed over the shapes"
+    "dpe": 0.9102198620484461,
+    "clb": 0.0,
+    "traffic": 0.07617048483186942,
+    "mem": 0.013609653119684574,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "clb": 1
+    },
+    "present": {
+     "clb": 0.13341331137300447
+    }
+   },
+   "x_lowest": {
+    "area": 1.488043847984011,
+    "energy": 1.5444793454458108,
+    "latency": 1.0854774123175015
    }
   },
   "512x64": {
@@ -148,17 +238,34 @@
    "pass_price_pj": 23.46515,
    "pass_price_full_pj": 24.415550000000003,
    "area_split": {
-    "dpe": 0.7948051948051948,
-    "clb": 0.2051948051948052,
+    "dpe": 0.8137767993516025,
+    "clb": 0.1862232006483975,
     "mem": 0.0,
-    "method": "share of the total summed over the shapes"
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "mem": 4
+    },
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.7597204618681775,
-    "clb": 0.06200062102611731,
-    "traffic": 0.16492398661983781,
-    "mem": 0.013354930485867342,
-    "method": "share of the total summed over the shapes"
+    "dpe": 0.8132053307504329,
+    "clb": 0.0,
+    "traffic": 0.17106043815702962,
+    "mem": 0.015734231092537552,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "clb": 3
+    },
+    "present": {
+     "clb": 0.11872216157785126
+    }
+   },
+   "x_lowest": {
+    "area": 1.496895754157184,
+    "energy": 1.2226636929603372,
+    "latency": 1.2053442195222706
    }
   },
   "512x128": {
@@ -171,17 +278,34 @@
    "pass_price_pj": 40.2775,
    "pass_price_full_pj": 41.227900000000005,
    "area_split": {
-    "dpe": 0.5435168738898757,
-    "clb": 0.4564831261101243,
+    "dpe": 0.5961147802912705,
+    "clb": 0.40388521970872954,
     "mem": 0.0,
-    "method": "share of the total summed over the shapes"
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "mem": 4
+    },
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.794917423840575,
-    "clb": 0.07566345091651881,
-    "traffic": 0.11312122192214305,
-    "mem": 0.016297903320763304,
-    "method": "share of the total summed over the shapes"
+    "dpe": 0.8612717655746236,
+    "clb": 0.0,
+    "traffic": 0.1193453650948379,
+    "mem": 0.01938286933053851,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "clb": 3
+    },
+    "present": {
+     "clb": 0.14556632829399468
+    }
+   },
+   "x_lowest": {
+    "area": 1.03237256279956,
+    "energy": 1.0,
+    "latency": 1.0448494889292523
    }
   },
   "512x256": {
@@ -194,17 +318,34 @@
    "pass_price_pj": 73.90220000000001,
    "pass_price_full_pj": 74.85260000000001,
    "area_split": {
-    "dpe": 0.680672268907563,
-    "clb": 0.31932773109243695,
+    "dpe": 0.7339106765190501,
+    "clb": 0.2660893234809499,
     "mem": 0.0,
-    "method": "share of the total summed over the shapes"
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "mem": 4
+    },
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.8235769533742843,
-    "clb": 0.08069788045504729,
-    "traffic": 0.07834284699389742,
-    "mem": 0.01738231917677099,
-    "method": "share of the total summed over the shapes"
+    "dpe": 0.8979859979116411,
+    "clb": 0.0,
+    "traffic": 0.0835017252126603,
+    "mem": 0.018512276875698598,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 4,
+    "absent": {
+     "clb": 3
+    },
+    "present": {
+     "clb": 0.16412095261642404
+    }
+   },
+   "x_lowest": {
+    "area": 1.0,
+    "energy": 1.0519516871426033,
+    "latency": 1.0
    }
   }
  },
@@ -219,17 +360,28 @@
    "pass_price_pj": 13.16721570053399,
    "pass_price_full_pj": 13.177750000000001,
    "area_split": {
-    "dpe": 0.06512548406728745,
-    "clb": 0.898460162328494,
-    "mem": 0.03546100636391542,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.06518763051494077,
+    "clb": 0.8993175242083543,
+    "mem": 0.035494845276704955,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.5341732231215934,
-    "clb": 0.4058524371137004,
-    "traffic": 0.0511218033394324,
-    "mem": 0.008598469955590915,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.5343089731161129,
+    "clb": 0.40595557681394956,
+    "traffic": 0.05113479497626998,
+    "mem": 0.008600655093667522,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 1.0411101351789376,
+    "energy": 1.1408905864665007,
+    "latency": 1.3534772102895294
    },
    "used_cells": 1.0
   },
@@ -243,17 +395,28 @@
    "pass_price_pj": 14.674122039131685,
    "pass_price_full_pj": 14.783150000000001,
    "area_split": {
-    "dpe": 0.065326531584177,
-    "clb": 0.8970548665578301,
-    "mem": 0.036805496686339284,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.06537969214998528,
+    "clb": 0.8977848600705858,
+    "mem": 0.03683544777942892,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.6629659767762759,
-    "clb": 0.24440349578887985,
-    "traffic": 0.0825710045127516,
-    "mem": 0.009809912392381338,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.663131501381604,
+    "clb": 0.24446451670639055,
+    "traffic": 0.08259162025083212,
+    "mem": 0.009812361661173302,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 1.0,
+    "energy": 1.0,
+    "latency": 1.2866346669935145
    },
    "used_cells": 0.5
   },
@@ -267,17 +430,28 @@
    "pass_price_pj": 27.58381714737315,
    "pass_price_full_pj": 27.6655,
    "area_split": {
-    "dpe": 0.06701449251144473,
-    "clb": 0.9072304045261833,
-    "mem": 0.02552361671630399,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.06703000903661051,
+    "clb": 0.9074404645128435,
+    "mem": 0.02552952645054592,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.5559501957222149,
-    "clb": 0.3852013617383291,
-    "traffic": 0.049961115670768406,
-    "mem": 0.00810337686897308,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.5563863748205967,
+    "clb": 0.38550357726761797,
+    "traffic": 0.050000313416456964,
+    "mem": 0.008109734495328378,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 1.9265552744660581,
+    "energy": 1.1896603509373864,
+    "latency": 1.0814544725345996
    },
    "used_cells": 1.0
   },
@@ -291,17 +465,28 @@
    "pass_price_pj": 15.999431862260895,
    "pass_price_full_pj": 17.99395,
    "area_split": {
-    "dpe": 0.10291545847592022,
-    "clb": 0.8607580743111733,
-    "mem": 0.035514857236099,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.10299905353537125,
+    "clb": 0.8614572416030514,
+    "mem": 0.035543704861577353,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.6816561101258594,
-    "clb": 0.23047882220512936,
-    "traffic": 0.07829232105765885,
-    "mem": 0.009331943093359246,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.6818202948514988,
+    "clb": 0.23053433568418033,
+    "traffic": 0.07831117866497957,
+    "mem": 0.009334190799341347,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 1.041755770480362,
+    "energy": 1.05121863174364,
+    "latency": 1.2624937080441845
    },
    "used_cells": 0.25
   },
@@ -315,17 +500,28 @@
    "pass_price_pj": 31.82603344573145,
    "pass_price_full_pj": 32.1863,
    "area_split": {
-    "dpe": 0.08750071741023284,
-    "clb": 0.8851729615598044,
-    "mem": 0.02710612919467905,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.08751998859714605,
+    "clb": 0.885367912345325,
+    "mem": 0.02711209905752892,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.6905036537879868,
-    "clb": 0.222930743945277,
-    "traffic": 0.07716160836134592,
-    "mem": 0.00887023025044649,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.6908724163740505,
+    "clb": 0.22304979982166429,
+    "traffic": 0.07720281641880958,
+    "mem": 0.008874967385475668,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 1.815669264048894,
+    "energy": 1.0868112083208357,
+    "latency": 1.0327869179654472
    },
    "used_cells": 0.5
   },
@@ -339,17 +535,28 @@
    "pass_price_pj": 60.16702080368982,
    "pass_price_full_pj": 60.571000000000005,
    "area_split": {
-    "dpe": 0.07186557985151423,
-    "clb": 0.9078719615678528,
-    "mem": 0.020196545926225936,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.07187031701488177,
+    "clb": 0.9079318057631912,
+    "mem": 0.02019787722192702,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.5942951527572503,
-    "clb": 0.3485175936145658,
-    "traffic": 0.047310733856902716,
-    "mem": 0.0073375002077276045,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.595807920724089,
+    "clb": 0.3494047390826951,
+    "traffic": 0.04743116250642863,
+    "mem": 0.007356177686787333,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 3.695766578267812,
+    "energy": 1.3088401104866614,
+    "latency": 1.0486258165828928
    },
    "used_cells": 1.0
   },
@@ -363,17 +570,28 @@
    "pass_price_pj": 18.634561251638882,
    "pass_price_full_pj": 24.415550000000003,
    "area_split": {
-    "dpe": 0.17051410515185852,
-    "clb": 0.7959842568408771,
-    "mem": 0.032771198725147034,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.17063874639527687,
+    "clb": 0.7965661000111283,
+    "mem": 0.03279515359359486,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.7134947409647014,
-    "clb": 0.20712940363872628,
-    "traffic": 0.07073436517261107,
-    "mem": 0.008408808555258782,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.7136607967497767,
+    "clb": 0.20717761007075533,
+    "traffic": 0.07075082759323754,
+    "mem": 0.00841076558623045,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 1.1266951456832632,
+    "energy": 1.1666233572011098,
+    "latency": 1.2313337647641134
    },
    "used_cells": 0.125
   },
@@ -387,17 +605,28 @@
    "pass_price_pj": 37.10461209050165,
    "pass_price_full_pj": 41.227900000000005,
    "area_split": {
-    "dpe": 0.1024731656489805,
-    "clb": 0.8706408386952906,
-    "mem": 0.026655773104415647,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.10249676271519413,
+    "clb": 0.870841326007153,
+    "mem": 0.026661911277652876,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.7215391067113667,
-    "clb": 0.20030829545290524,
-    "traffic": 0.06963700728658609,
-    "mem": 0.007991264722433767,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.721917626767837,
+    "clb": 0.2004133773626743,
+    "traffic": 0.0696735389224813,
+    "mem": 0.007995456947007417,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 1.8519606524894352,
+    "energy": 1.2063504382835506,
+    "latency": 1.058951189165445
    },
    "used_cells": 0.25
   },
@@ -411,17 +640,28 @@
    "pass_price_pj": 73.6823124551176,
    "pass_price_full_pj": 74.85260000000001,
    "area_split": {
-    "dpe": 0.10731331953479885,
-    "clb": 0.8716614757312867,
-    "mem": 0.020948341764266815,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.10732156858926786,
+    "clb": 0.8717284793709376,
+    "mem": 0.020949952039794568,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
    },
    "energy_split": {
-    "dpe": 0.7349633972013164,
-    "clb": 0.18827257789431834,
-    "traffic": 0.06773029218375748,
-    "mem": 0.007482545200902195,
-    "method": "geometric mean of the per-shape shares"
+    "dpe": 0.7361052344541916,
+    "clb": 0.18856507768948255,
+    "traffic": 0.06783551779234974,
+    "mem": 0.007494170063975986,
+    "method": "geometric mean of each share over the shapes, scaled to 100 %",
+    "shapes": 6,
+    "absent": {},
+    "present": {}
+   },
+   "x_lowest": {
+    "area": 3.547771449479547,
+    "energy": 1.2834689679744868,
+    "latency": 1.0
    },
    "used_cells": 0.5
   }

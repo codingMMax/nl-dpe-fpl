@@ -42,57 +42,59 @@ geometric means too, so they come close to their total but do not add up to it e
 
 ## 3. The critical path as shares of T
 
-By kind, then by module (the module whose wait the cycle is: the projections gemm, the QK and PV DIMMs, the online
-softmax sm, the accumulator acc, the controller); the mean over the six heads of each share. A cycle that two inputs
-set together is charged to the first the model names (a tie).
+By kind, by module (the module whose wait the cycle is: the projections gemm, the QK and PV DIMMs, the online
+softmax sm, the accumulator acc, the controller), then by stage (GEMM = gemm with the controller's start, QK^T = qk,
+softmax = sm with the accumulator acc, PV = pv). Each share is the geometric mean over the six heads, scaled to
+100 %; a share that is 0 on a head has a geometric mean of 0. A cycle that two inputs set together is charged to the
+first the model names (a tie).
 
-| config | T | DPE load | DPE compute | DPE drain | stream | logic | gemm | qk | sm | pv | acc | ctrl |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 64×64 | 4,433 | 7 % | 64 % | 4 % | 8 % | 16 % | 15 % | 56 % | 14 % | 7 % | 8 % | 0 % |
-| 128×64 | 4,431 | 7 % | 65 % | 4 % | 8 % | 16 % | 15 % | 56 % | 14 % | 7 % | 8 % | 0 % |
-| 256×64 | 4,429 | 7 % | 66 % | 4 % | 8 % | 15 % | 17 % | 55 % | 14 % | 7 % | 8 % | 0 % |
-| 512×64 | 4,429 | 7 % | 66 % | 4 % | 8 % | 15 % | 17 % | 55 % | 14 % | 7 % | 8 % | 0 % |
-| 128×128 | 3,302 | 5 % | 44 % | 2 % | 1 % | 48 % | 34 % | 16 % | 2 % | 1 % | 47 % | 0 % |
-| 256×128 | 3,302 | 5 % | 44 % | 2 % | 1 % | 48 % | 34 % | 16 % | 2 % | 1 % | 47 % | 0 % |
-| 512×128 | 3,301 | 5 % | 44 % | 2 % | 1 % | 48 % | 34 % | 16 % | 2 % | 1 % | 47 % | 0 % |
-| 256×256 | 2,583 | 6 % | 56 % | 3 % | 7 % | 28 % | 50 % | 9 % | 9 % | 8 % | 24 % | 0 % |
-| 512×256 | 2,583 | 6 % | 56 % | 3 % | 7 % | 28 % | 50 % | 9 % | 9 % | 8 % | 24 % | 0 % |
+| config | T | DPE load | DPE compute | DPE drain | stream | logic | gemm | qk | sm | pv | acc | ctrl | GEMM | QK^T | softmax | PV |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 64×64 | 4,433 | 8 % | 69 % | 5 % | 3 % | 16 % | 14 % | 66 % | 8 % | 4 % | 7 % | 0 % | 14 % | 65 % | 17 % | 4 % |
+| 128×64 | 4,431 | 8 % | 69 % | 5 % | 3 % | 16 % | 14 % | 66 % | 8 % | 4 % | 7 % | 0 % | 14 % | 65 % | 17 % | 4 % |
+| 256×64 | 4,429 | 8 % | 70 % | 4 % | 3 % | 15 % | 17 % | 63 % | 8 % | 4 % | 7 % | 0 % | 17 % | 62 % | 17 % | 4 % |
+| 512×64 | 4,429 | 8 % | 70 % | 4 % | 3 % | 15 % | 17 % | 63 % | 8 % | 4 % | 7 % | 0 % | 17 % | 62 % | 17 % | 4 % |
+| 128×128 | 3,302 | 5 % | 46 % | 1 % | 1 % | 47 % | 39 % | 15 % | 1 % | 0 % | 45 % | 0 % | 37 % | 14 % | 48 % | 0 % |
+| 256×128 | 3,302 | 5 % | 46 % | 1 % | 1 % | 47 % | 39 % | 15 % | 1 % | 0 % | 45 % | 0 % | 37 % | 14 % | 48 % | 0 % |
+| 512×128 | 3,301 | 5 % | 46 % | 1 % | 1 % | 47 % | 39 % | 15 % | 1 % | 0 % | 45 % | 0 % | 37 % | 14 % | 48 % | 0 % |
+| 256×256 | 2,583 | 7 % | 62 % | 2 % | 3 % | 26 % | 64 % | 12 % | 4 % | 0 % | 20 % | 0 % | 56 % | 10 % | 34 % | 0 % |
+| 512×256 | 2,583 | 7 % | 62 % | 2 % | 3 % | 26 % | 64 % | 12 % | 4 % | 0 % | 20 % | 0 % | 56 % | 10 % | 34 % | 0 % |
 
 **Per head at 128×64** (shares of T: by kind, then by module)
 
-| head | T | DPE load | DPE compute | DPE drain | stream | logic | gemm | qk | sm | pv | acc | ctrl |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| ViT-B/16 | 12,554 | 9 % | 77 % | 5 % | 0 % | 10 % | 3 % | 94 % | 1 % | 0 % | 2 % | 0 % |
-| DeiT-T | 12,545 | 9 % | 78 % | 4 % | 0 % | 8 % | 5 % | 92 % | 1 % | 0 % | 2 % | 0 % |
-| BERT-base | 3,930 | 6 % | 53 % | 5 % | 15 % | 20 % | 10 % | 44 % | 26 % | 11 % | 9 % | 0 % |
-| BERT-Tiny | 3,920 | 7 % | 59 % | 4 % | 15 % | 16 % | 16 % | 38 % | 26 % | 11 % | 9 % | 0 % |
-| JetFormer-150P | 796 | 7 % | 61 % | 5 % | 4 % | 23 % | 40 % | 30 % | 7 % | 6 % | 17 % | 0 % |
-| JetFormer-JetClass | 3,919 | 7 % | 59 % | 4 % | 15 % | 16 % | 16 % | 38 % | 26 % | 11 % | 9 % | 0 % |
+| head | T | DPE load | DPE compute | DPE drain | stream | logic | gemm | qk | sm | pv | acc | ctrl | GEMM | QK^T | softmax | PV |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ViT-B/16 | 12,554 | 9 % | 77 % | 5 % | 0 % | 10 % | 3 % | 94 % | 1 % | 0 % | 2 % | 0 % | 3 % | 94 % | 2 % | 0 % |
+| DeiT-T | 12,545 | 9 % | 78 % | 4 % | 0 % | 8 % | 5 % | 92 % | 1 % | 0 % | 2 % | 0 % | 5 % | 92 % | 2 % | 0 % |
+| BERT-base | 3,930 | 6 % | 53 % | 5 % | 15 % | 20 % | 10 % | 44 % | 26 % | 11 % | 9 % | 0 % | 10 % | 44 % | 35 % | 11 % |
+| BERT-Tiny | 3,920 | 7 % | 59 % | 4 % | 15 % | 16 % | 16 % | 38 % | 26 % | 11 % | 9 % | 0 % | 16 % | 38 % | 35 % | 11 % |
+| JetFormer-150P | 796 | 7 % | 61 % | 5 % | 4 % | 23 % | 40 % | 30 % | 7 % | 6 % | 17 % | 0 % | 41 % | 30 % | 23 % | 6 % |
+| JetFormer-JetClass | 3,919 | 7 % | 59 % | 4 % | 15 % | 16 % | 16 % | 38 % | 26 % | 11 % | 9 % | 0 % | 16 % | 38 % | 35 % | 11 % |
 
 **Per head at 128×128** (shares of T: by kind, then by module)
 
-| head | T | DPE load | DPE compute | DPE drain | stream | logic | gemm | qk | sm | pv | acc | ctrl |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| ViT-B/16 | 7,769 | 2 % | 19 % | 0 % | 0 % | 78 % | 17 % | 5 % | 0 % | 0 % | 78 % | 0 % |
-| DeiT-T | 7,767 | 2 % | 19 % | 0 % | 0 % | 78 % | 17 % | 5 % | 0 % | 0 % | 78 % | 0 % |
-| BERT-base | 3,225 | 5 % | 45 % | 1 % | 1 % | 48 % | 40 % | 12 % | 0 % | 0 % | 47 % | 0 % |
-| BERT-Tiny | 3,222 | 5 % | 45 % | 1 % | 1 % | 48 % | 40 % | 12 % | 0 % | 0 % | 47 % | 0 % |
-| JetFormer-150P | 666 | 6 % | 57 % | 8 % | 5 % | 25 % | 48 % | 15 % | 5 % | 7 % | 24 % | 0 % |
-| JetFormer-JetClass | 3,104 | 9 % | 77 % | 3 % | 1 % | 11 % | 41 % | 48 % | 3 % | 2 % | 6 % | 0 % |
+| head | T | DPE load | DPE compute | DPE drain | stream | logic | gemm | qk | sm | pv | acc | ctrl | GEMM | QK^T | softmax | PV |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ViT-B/16 | 7,769 | 2 % | 19 % | 0 % | 0 % | 78 % | 17 % | 5 % | 0 % | 0 % | 78 % | 0 % | 17 % | 5 % | 78 % | 0 % |
+| DeiT-T | 7,767 | 2 % | 19 % | 0 % | 0 % | 78 % | 17 % | 5 % | 0 % | 0 % | 78 % | 0 % | 17 % | 5 % | 78 % | 0 % |
+| BERT-base | 3,225 | 5 % | 45 % | 1 % | 1 % | 48 % | 40 % | 12 % | 0 % | 0 % | 47 % | 0 % | 40 % | 12 % | 48 % | 0 % |
+| BERT-Tiny | 3,222 | 5 % | 45 % | 1 % | 1 % | 48 % | 40 % | 12 % | 0 % | 0 % | 47 % | 0 % | 40 % | 12 % | 48 % | 0 % |
+| JetFormer-150P | 666 | 6 % | 57 % | 8 % | 5 % | 25 % | 48 % | 15 % | 5 % | 7 % | 24 % | 0 % | 48 % | 15 % | 29 % | 7 % |
+| JetFormer-JetClass | 3,104 | 9 % | 77 % | 3 % | 1 % | 11 % | 41 % | 48 % | 3 % | 2 % | 6 % | 0 % | 41 % | 48 % | 10 % | 2 % |
 
 ## 4. FC: the critical path by kind
 
 One pass per row (the load of min(R, K) rows, the slices, the first drain word, the tree and the serializer, the
-output words on the port); the mean over the four shapes of each share.
+output words on the port); the geometric mean over the four shapes of each share, scaled to 100 %.
 
 | config | T (geomean) | DPE load | DPE compute | DPE drain | stream | logic |
 |---|---:|---:|---:|---:|---:|---:|
 | 64×64 | 22 | 5 % | 36 % | 5 % | 36 % | 19 % |
 | 128×64 | 21 | 5 % | 38 % | 5 % | 38 % | 15 % |
-| 256×64 | 20 | 5 % | 40 % | 5 % | 40 % | 11 % |
-| 512×64 | 19 | 5 % | 41 % | 5 % | 41 % | 8 % |
+| 256×64 | 20 | 5 % | 40 % | 5 % | 40 % | 10 % |
+| 512×64 | 19 | 5 % | 41 % | 5 % | 41 % | 7 % |
 | 128×128 | 21 | 5 % | 38 % | 5 % | 38 % | 15 % |
-| 256×128 | 20 | 5 % | 40 % | 5 % | 40 % | 11 % |
-| 512×128 | 19 | 5 % | 41 % | 5 % | 41 % | 8 % |
-| 256×256 | 20 | 5 % | 40 % | 5 % | 40 % | 11 % |
-| 512×256 | 19 | 5 % | 41 % | 5 % | 41 % | 8 % |
+| 256×128 | 20 | 5 % | 40 % | 5 % | 40 % | 10 % |
+| 512×128 | 19 | 5 % | 41 % | 5 % | 41 % | 7 % |
+| 256×256 | 20 | 5 % | 40 % | 5 % | 40 % | 10 % |
+| 512×256 | 19 | 5 % | 41 % | 5 % | 41 % | 7 % |

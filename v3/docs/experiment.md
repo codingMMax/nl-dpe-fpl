@@ -221,6 +221,7 @@ $$
 | notation | One for every metric (user, 2026-10-17): per workload, $s_X(c) = X(c) / \max_{c'} X(c')$, so the worst config scores 1 and lower is better; $G_X$ = the geometric mean of $s_X$ over the family's workloads, for $X \in \{A, D, E, ADP = A \cdot D, EDAP = E \cdot D \cdot A\}$. Every config of a workload is divided by the same number, so the ranks and the Pareto fronts do not depend on the normalizer; the cross-family distance $d$ does. Until 2026-10-17 the EDAP view used best ÷ EDAP (higher is better) and measured $d$ from $(1 - G_{FC}, 1 - G_{ATT})$. |
 | ranking | **Latency vs area (user, 2026-10-16), replacing the EDAP ranking:** per family, each config's point $(G_A, G_D)$ and the Pareto front (no other config lower on both). Across the families (user, the same day): the point $(G_{ADP}^{FC}, G_{ADP}^{ATT})$, the Pareto front of that plane and circles of equal distance $d = \sqrt{(G_{ADP}^{FC})^2 + (G_{ADP}^{ATT})^2}$ from the origin (`dse/rank.py`, `adp/latency_area.json`). The EDAP view stays beside it (`edap/ranking_*.json`): rank by $G_{EDAP}$; across the families the point $(G_{EDAP}^{FC}, G_{EDAP}^{ATT})$ and its $d$. |
 | reported beside | $G_E$ (beside the fronts, not part of them); the crossbars; the share of the cycles spent streaming the projections (§9). |
+| breakdowns | **(user, 2026-10-27.)** Per family and config, a stacked bar whose height is the config's value relative to the lowest config's, the ratio of their $G$ values ($G_A$ for area, $G_E$ for energy, $G_D$ for latency; the lowest bar is 1), split by part: area into crossbar tiles, CLBs and memory blocks; energy into the DPE passes, the CLB adds and compares, the passes' port traffic and the memory bytes; latency into the critical path's four stages, GEMM (the Q/K/V projections, with the head's start), $QK^T$ (the QK DIMM), softmax (the online softmax and its o-carry accumulator) and PV (the PV DIMM). A part's share is the geometric mean of its per-workload shares, scaled so the parts sum to 100 %, for both families alike. A part that is 0 on a workload has a geometric mean of 0; the split then records on how many workloads it is absent and its geometric mean where present (FC's CLB adds where $V = 1$; the PV stage, which the critical path never waits on for some heads). Until 2026-10-27 the bars were 100 % each, FC's parts were the share of the total summed over its shapes, and the critical path was shown by kind of wait and by module. |
 
 ### 5.1 The crossbar tile (user, 2026-10-22; the buffers and the DAC, 2026-10-27)
 
@@ -498,8 +499,11 @@ window ($I = \min(R, C) = C$):
 - a taller array (larger $R$ at the same $C$) adds tile area and energy per pass but no work.
 
 The counts below are means over each family's workloads. The area and energy shares are the splits of
-`dse/breakdown.py` (attention: the geometric mean of each share over its shapes; FC: the share of the total summed over
-its shapes), all in `dse/results/breakdown.json`.
+`dse/breakdown.py` (§5, breakdowns: the geometric mean of each part's share over the family's shapes, scaled to
+100 %; a part that is 0 on a shape has a geometric mean of 0), all in `dse/results/breakdown.json`. The page draws
+each split as a bar of the config's $G$ over the lowest config's (user, 2026-10-27): FC area runs from 1 at 512×256 to
+6.2× at 64×64, FC energy from 1 at 512×128 to 5.3×, attention area from 1 at 128×64 to 3.7× at 256×256, attention
+energy from 1 at 128×64 to 1.31× at 256×256.
 
 ### 9.1 Architecture: what the crossbars do
 
@@ -520,20 +524,20 @@ its shapes), all in `dse/results/breakdown.json`.
 
 | config | tile cells | FC: crossbars (mean) | FC: tile / CLB share | attention: crossbars (mean) | attention: tile / CLB / memory share | attention CLBs (mean) |
 |---|---|---|---|---|---|---|
-| 64×64 | 6 | 60 | 42 / 58 % | 188 | 6.5 / 89.8 / 3.5 % | 15,201 |
-| 128×64 | 6 | 30 | 46 / 54 % | 180 | 6.5 / 89.7 / 3.7 % | 14,624 |
-| 128×128 | 12 | 15 | 43 / 57 % | 178 | 6.7 / 90.7 / 2.6 % | 28,525 |
-| 256×64 | 10 | 15 | 58 / 42 % | 177 | 10.3 / 86.1 / 3.6 % | 14,602 |
-| 256×128 | 15 | 7.5 | 53 / 47 % | 174 | 8.8 / 88.5 / 2.7 % | 26,233 |
-| 256×256 | 25 | 4 | 48 / 52 % | 175 | 7.2 / 90.8 / 2.0 % | 55,216 |
-| 512×64 | 18 | 8.5 | 79 / 21 % | 176 | 17.1 / 79.6 / 3.3 % | 14,611 |
-| 512×128 | 18 | 4.2 | 54 / 46 % | 173 | 10.2 / 87.1 / 2.7 % | 26,300 |
-| 512×256 | 36 | 2.2 | 68 / 32 % | 174 | 10.7 / 87.2 / 2.1 % | 50,889 |
+| 64×64 | 6 | 60 | 44 / 56 % | 188 | 6.5 / 89.9 / 3.5 % | 15,201 |
+| 128×64 | 6 | 30 | 45 / 55 % | 180 | 6.5 / 89.8 / 3.7 % | 14,624 |
+| 128×128 | 12 | 15 | 46 / 54 % | 178 | 6.7 / 90.7 / 2.6 % | 28,525 |
+| 256×64 | 10 | 15 | 65 / 35 % | 177 | 10.3 / 86.1 / 3.6 % | 14,602 |
+| 256×128 | 15 | 7.5 | 54 / 46 % | 174 | 8.8 / 88.5 / 2.7 % | 26,233 |
+| 256×256 | 25 | 4 | 58 / 42 % | 175 | 7.2 / 90.8 / 2.0 % | 55,216 |
+| 512×64 | 18 | 8.5 | 81 / 19 % | 176 | 17.1 / 79.7 / 3.3 % | 14,611 |
+| 512×128 | 18 | 4.2 | 60 / 40 % | 173 | 10.2 / 87.1 / 2.7 % | 26,300 |
+| 512×256 | 36 | 2.2 | 73 / 27 % | 174 | 10.7 / 87.2 / 2.1 % | 50,889 |
 
-- **FC area is crossbar tiles plus the adder tree** (tiles 42–79 %).
+- **FC area is crossbar tiles plus the adder tree** (tiles 44–81 %; until 2026-10-27, by the summed total, 42–79 %).
   - The bit-plane GEMM has no memory blocks.
   - Its tree and output registers grow with $V \cdot N$: 1,803 flip-flops at $V = 4$ for $N = 256$, 16,148 at $V = 32$.
-    So CLBs are 58 % of the area at 64×64 (503 CLBs on average) and 21 % at 512×64 (40).
+    So CLBs are 56 % of the area at 64×64 (503 CLBs on average) and 19 % at 512×64 (40).
   - Fewer, larger tiles save both. FC area falls from 64×64 ($G_A$ 1.0) to 512×256 (0.161) at every step: unlike the
     2026-10-22 rows, $R = 512$ now costs less than $R = 256$ at every $C$.
 - **Attention area is soft logic** (CLB 80–91 %).
@@ -575,8 +579,17 @@ its shapes), all in `dse/results/breakdown.json`.
      - *stream:* the plane words between modules and the FIFO reads;
      - *logic:* every other named latency.
 
-     The results page shows the shares as stacked bars (`dse_critical_path.png`).
+     The results page shows the chain at four stages (§5, breakdowns; user, 2026-10-27): GEMM (gemm, with the
+     controller's start), $QK^T$ (qk), softmax (sm with the accumulator acc) and PV (pv), as bars of each config's
+     latency over the lowest config's ($G_D$ ratio) split by the stages' shares (`dse_critical_path.png`); the kinds
+     and modules stay in `critical_path.json` and the config tables. Every share is the geometric mean over the six
+     heads, scaled to 100 %.
   - **Results:**
+    - *By stage:* at $C = 64$ the $QK^T$ stage holds 62–65 % of the path, the softmax 17 %, GEMM 14–17 % and PV 4 %;
+      at $C = 128$ the softmax 48 %, GEMM 37 % and $QK^T$ 14 %; at $C = 256$ GEMM 56 %, the softmax 34 % and $QK^T$
+      10 %. PV is absent from the path of 4 of 6 heads at $C = 128$ and 2 of 6 at $C = 256$ (the chain never waits on
+      it there), so its geometric mean is 0 at those configs (3–12 % where present). The latency runs from 1.35× the
+      lowest config at 64×64 (1.23–1.35× at $C = 64$) through 1.03–1.08× at $C = 128$ to 1.00 at 512×256.
     - *By kind:* DPE compute is 44–66 % of the attention cycles: 64–66 % at $C = 64$, 44 % at $C = 128$, where logic is
       48 %, and 56 % at $C = 256$.
     - *By module:* the QK DIMM leads at $C = 64$ (55–56 %), the accumulator at $C = 128$ (47 %), the projections at
@@ -591,12 +604,14 @@ its shapes), all in `dse/results/breakdown.json`.
   - 13.2 pJ at 64×64, 14.7 pJ at 128×64 and 73.7 pJ at 512×256;
   - 18.6 pJ at 512×64, against 24.4 as the full array: a conversion on an $R > C$ array reads $I$ of its $R$ rows.
 - **FC:**
-  - the DPE passes are 68–82 % of the energy, the CLB adds 6–25 % (the tree, so only with $V > 1$), the port traffic
-    6–16 % and the memory bytes 0.3–1.7 %;
+  - the DPE passes are 69–91 % of the energy, the port traffic 7–17 % and the memory bytes 0.4–1.9 %. The CLB adds
+    (the tree, so only with $V > 1$) are 19–25 % at $R \le 128$ and 0 by geometric mean at $R \ge 256$, where 1 of
+    the 4 shapes ($R = 256$) or 3 of them ($R = 512$) has $V = 1$; where present they are 12–16 % (by the summed
+    total, until 2026-10-27: passes 68–82 %, adds 6–25 %);
   - the pass count is the tile count, which falls faster than the price rises, so FC energy falls as the array grows.
 - **Attention:**
-  - the DPE passes are 53–73 % of the energy, the CLB adds and compares 19–41 %, the port traffic 5–8 % and the memory
-    bytes under 1 %;
+  - the DPE passes are 53–74 % of the energy, the CLB adds and compares 19–41 %, the port traffic 5–8 % and the memory
+    bytes 1 % or less;
   - the pass count depends on $I$ only (about 62k at $I = 64$, 31–32k at 128, 16k at 256), so at a fixed $I$ the energy
     rises with $R$: the cells and the ACAM grow with the array, the work does not.
 

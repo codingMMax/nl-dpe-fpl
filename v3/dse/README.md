@@ -37,9 +37,12 @@ bash v3/dse/run_all.sh          every step below, in order (about a minute; the 
   1 and lower is better; $G_X$ = the geometric mean of the scores over a family's workloads, $X$ = A (area), D
   (latency), E (energy), ADP (A × D), EDAP (E × D × A). The normalizer moves no rank and no Pareto front; it moves the
   cross-family distance $d$ from the origin.
-- **Splits** (`breakdown.py`): attention takes the geometric mean of each share over its 6 shapes; FC takes the share
-  of the total summed over its 4 shapes, because several FC builds have no memory block and no CLB add, and the
-  geometric mean of a share that is 0 on one shape is 0.
+- **Splits** (`breakdown.py`, `config_table.py`; user 2026-10-27): every part's share is the geometric mean of its
+  per-shape shares, scaled to 100 %, for both families. A part that is 0 on a shape (FC's memory blocks everywhere,
+  its CLB adds where $V = 1$, the PV stage on the critical path of some heads) has a geometric mean of 0; the split
+  records on how many shapes it is absent and its geometric mean where present. The figures' bars are the $G$ ratios
+  (a config's $G_A$, $G_E$ or $G_D$ over the lowest config's; `breakdown.json` `x_lowest`), split by those shares.
+  Until 2026-10-27 FC took the share of the total summed over its shapes, and every bar was 100 %.
 - **Energy** (`simulator/platform/prices.py`, 2026-10-17): a crossbar pass fires the whole array (the cells, the ACAM
   on every column, the output buffer and the drain) and reads only the rows in use (the input-buffer bytes and the
   input port words follow `ROWS_USED`). Weight programming is setup, reported apart.

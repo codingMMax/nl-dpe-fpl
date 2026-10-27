@@ -5,6 +5,21 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
 
 ## Status
 
+- **2026-10-27 (evening), the results page's breakdowns are redrawn your way** (Decisions 2026-10-27, the
+  breakdowns; `experiment.md` §5): the area, energy and latency bars are the config's $G$ over the lowest config's
+  (lowest = 1), split by part; every share is the geometric mean over the family's shapes, scaled to 100 %, FC
+  included; the critical path is shown at four stages (GEMM, $QK^T$, softmax, PV).
+  - **What moved:** FC's shares (by the geomean instead of the summed total): tiles 44–81 % of the area (42–79 %
+    before); its CLB adds are 0 by geomean at $R \ge 256$, where 1 of 4 shapes ($R = 256$) or 3 of 4 ($R = 512$) has
+    $V = 1$ (12–16 % where present). Attention's shares moved by at most 0.1 point (the scaling to 100 %). No
+    ranking, score or front is touched: the priced tables and `latency_area.json` are byte-identical.
+  - **The stages:** $QK^T$ leads at $C = 64$ (62–65 %), the softmax at $C = 128$ (48 %), GEMM at $C = 256$ (56 %);
+    PV is absent from the path of 4 of 6 heads at $C = 128$ and 2 of 6 at $C = 256$, so its geomean is 0 there (the
+    page and the figure say so; 3–12 % where present).
+  - Gates: `config_table --self-test` 301 checks, `results_page --self-test` ALL PASS. Logs
+    `work/tmp/gates_2026-10-27_split/`.
+  - Republished: ADP version 25 (https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR); the EDAP page is unchanged.
+    Open: the commit, your push.
 - **2026-10-27, the crossbar tile's logic is counted your way, and the DSE is re-priced on it** (your go: "go ahead
   with steps 1-3 and the re-price"). The logic is the cells and the ACAM, plus R input-buffer bits and 8C
   output-buffer bits at 0.1729 µm² per bit (an 8-bit entry), with no DAC (Decisions 2026-10-27).
@@ -236,7 +251,7 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
 | 2026-10-17 | **`CLAUDE.md` is rewritten for v3** (112 lines; the v2-era text is commit `d44e71d`). | user |
 | 2026-10-17 | **One ranking notation for both views:** per workload, score = value ÷ the worst config's value (1 = the worst, lower is better); $G_X$ = their geometric mean over a family's workloads, $X$ = A, D, E, ADP, EDAP. The EDAP view changes from best ÷ EDAP (higher is better) to this; its ranks and every Pareto front stay; its cross-family distance is now from the origin of $(G_{EDAP}^{FC}, G_{EDAP}^{ATT})$ (`experiment.md` §5). | user |
 | 2026-10-17 | **The pass price: the whole array fires every time, only the rows in use are read, outputs full.** The $R \times C$ cells, the ACAM on every column, the output buffer and the output drain are charged in full; the input-buffer bytes and the input port words follow `ROWS_USED` (P29). The earlier full-array price on both sides overcharged every conversion pass on $R > C$ arrays and every GEMM pass with $K < R$ (`simulator/platform/prices.py`). | user |
-| 2026-10-17 | **Area and energy splits per config** (the (b) and (c) panels): attention = the geometric mean of each share over its 6 shapes; FC = the share of the total summed over its 4 shapes (FC builds without a memory block or a CLB add would make a geometric mean 0). Energy parts: DPE passes, CLB adds + compares, the passes' block-RAM port traffic, memory bytes. | user (recommendation accepted) |
+| 2026-10-17 | **Area and energy splits per config** (the (b) and (c) panels): attention = the geometric mean of each share over its 6 shapes; FC = the share of the total summed over its 4 shapes (FC builds without a memory block or a CLB add would make a geometric mean 0). Energy parts: DPE passes, CLB adds + compares, the passes' block-RAM port traffic, memory bytes. **Superseded 2026-10-27:** the geometric mean for both families, the bars normalized to the lowest config. | user (recommendation accepted) |
 | 2026-10-18 | **`dse/results/` holds both families, one VTR table and one priced table each:** `fc_vtr_results.csv` (the 48 FC rows of v2's VTR table, verbatim), `fc_priced_results.csv` (the v3 model on them, `dse/fc_rows.py`), `attn_vtr_results.csv` (`dse/vtr_dse.py`), `attn_priced_results.csv` (`dse/attn_rows.py`). `fc_snapshot/` is merged away; v2's own rows and ranking are the regression reference in `simulator/tests/ref/`. `rank.py` and `breakdown.py` read the two priced tables and never run the simulator. The FC shapes are `space.py FC_SHAPES`. | user |
 | 2026-10-18 | **The simulator drains all C columns on every pass (your own edit of `core/crossbar.py`: `OUTPUT_CYC` from C, `colsUsed` removed), the RTL keeps the early-stopping P29 drain.** Energy and timing now both charge the full output side. The model is therefore not RTL-pinned for passes with COLS_USED < C (3–8 % of the attention passes at C = 128 and the larger C = 256 arrays, all of them at 128×256). Earlier the same day you had kept the P29 drain; this supersedes it. | user |
 | 2026-10-22 | **The row-parallel crossbar tile, area side first.** Each crossbar gets $R$ data pins in and $C$ out, plus the 7 control inputs and 5 status outputs. Tile: $H = \lceil \max(R+7, C+5)/60 \rceil$ and $W = \lceil (A_{logic} + A_{xbar}) / (2239\,H) \rceil$; every cell is charged 2239 µm², routing included. $A_{logic}$ is `nl_dpe/area_power.py` (buffers of $\max(R, C)$ entries, the DACs). $A_{xbar}$ is COFFE's row-parallel local input crossbar (`coffe_flow_22nm/sweep_summary_full.csv` `total_um2`). XML: pins `spread`, the CLB's Fc (clock 0), switch blocks everywhere. Held: the mapping counts, and channel width 300 (COFFE's W = 320 is noted). This pass prices the area only; the timing, the streams and the RTL follow, each on your go (`experiment.md` §5.1). | user |
@@ -266,6 +281,7 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
 | 2026-10-27 | **The crossbar's buffers are counted in bits:** the input buffer holds one plane ($R$ bits), the output buffer the $C$ outputs of $P$ bits. One entry of `area_power.py`'s buffers (0.0003542 mm² per 256 entries) is 8 bits, so a bit costs 0.1729 µm². This replaces two buffers of $\max(R, C)$ entries. One tile changes: 512×128, from 3 × 9 to 2 × 9 (`experiment.md` §5.1). | user ("it is 8 bit output and 1 bit input"; "one entry is 8 bits. I just checked the NL-DPE paper") |
 | 2026-10-27 | **The tile change is re-priced on the published VTR results,** an exception to "no interim re-pricing" (2026-10-23). The 512×128 builds keep the CLB, memory, crossbar count and Fmax measured on the 3 × 9 tile, flagged as such, until a re-run on the 2 × 9 tile (your go). The other eight configs keep their tile shape, so only their tile-area attribute changes. | user ("go ahead with steps 1-3 and the re-price") |
 | 2026-10-27 | **No VTR re-run for 512×128:** the re-priced results are the DSE's results. Its 10 builds keep the counts and Fmax of their 3 × 9-tile runs, priced with the 2 × 9 tile. 512×64 stays hard to route (FC-2048x256@512×64 routes on 6 of 20 seeds). Supersedes "until a re-run" in the row above. | user ("I dont think the VTR results of 512x128 will change much. and the 512x64 will remain hard to route. so lets just reprice the DSE and republish the pages with updated results") |
+| 2026-10-27 | **The breakdowns on the results page** (`experiment.md` §5, "breakdowns"): (1) the area, energy and latency bars are normalized to the lowest config (the $G$ ratio, lowest = 1), not to 100 % each, so a bar shows both its parts and its size against the other configs; (2) every part's share is the geometric mean over the family's workloads, scaled to 100 %, for FC as for attention (supersedes the 2026-10-17 row: FC's share of the summed total); a part that is 0 on a workload has a geometric mean of 0, and the split records where it is absent and its geometric mean where present; (3) the critical path is shown at four stages, GEMM, $QK^T$, softmax and PV, with the controller's start folded into GEMM and the o-carry accumulator into the softmax (its IP's second module, 2026-10-14), instead of by kind of wait and by module. | user ("normalize the lowest rather than all to 100%"; "always use geomean"; "we just need the granularity of GEMM, QK^T, softmax, PV. these 4 stages") |
 
 ## Needs you
 
@@ -2241,6 +2257,31 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
     - ADP version 24, with the 3 figures that changed (the critical-path figure did not);
     - EDAP version 5, with its 4 figures. The tool asked for the published figures to be read first; they were the
       pre-change figures, byte for byte.
+- 2026-10-27 **The page's breakdowns: bars × the lowest config, geomean shares for both families, the critical path at
+  four stages** (you: "normalize the lowest rather than all to 100%"; "always use geomean"; "we just need the
+  granularity of GEMM, QK^T, softmax, PV"). Docs first: `experiment.md` §5 (a "breakdowns" row), the Decisions row,
+  `dse/README.md`; then the code:
+  - `breakdown.py`: one `summarize` for both families (the geometric mean of each part's share, scaled to 100 %;
+    `absent` and `present` where a part is 0 on some shapes); `x_lowest` per config (the $G_A$, $G_E$, $G_D$ ratios
+    from `latency_area.json`).
+  - `config_table.py`: `STAGE_ORDER` / `STAGE_OF` (ctrl and the sources → GEMM, acc → softmax), `shareSummary` (the
+    same geomean rule) for the kinds, modules and stages; the JSON summary carries `stages`, `stages_absent`,
+    `stages_present`; the md tables gain the stage columns. Self-test: `shareSummary` on adversarial inputs (equal
+    shares, one absent, never present, nothing to scale), the stages' sums and their absent counts recounted from
+    the paths; 301 checks.
+  - `plot_dse.py`: `split_panel` takes a `scale` (the bar's height) and writes the height above the bar and the
+    shares inside; the legend names a part absent on some builds; `critical_path` is one panel, attention by stage.
+  - `results_page.py`: the captions, the "Latency breakdown" section with the stage table (latency × lowest, the
+    four shares, absent stages starred) and its reading; `absent_note`, `stage_leads`, `stage_absent`.
+  - **The zeros, the one consequence of the geomean:** FC's CLB adds are 0 on 12 of 36 builds ($V = 1$: no tree),
+    so their geomean is 0 at $R \ge 256$; PV is absent from the critical path on 16 of 54 heads, so its geomean is
+    0 at $C \ge 128$. Both are stated on the page with the counts and the share where present. Until 2026-10-27 FC
+    used the share of the summed total to avoid exactly this (the 2026-10-17 decision, superseded).
+  - `run_all.sh` (31 s): `breakdown.json`, `critical_path.json`, `attn_config_table.md`, the three ADP figures and
+    the page changed; every CSV and ranking JSON is byte-identical (`work/tmp/results_published_2026-10-27/` holds
+    the previous results). `experiment.md` §9.2 (the table, by script), §9.3 (the stages) and §9.4 (FC's energy
+    shares) updated. Republished: ADP version 25, with the three changed figures (the cross-family figure and the
+    EDAP page are unchanged).
 - 2026-10-24 14:45 **The watcher counts the sweep's rows again.** Its reports said "0 / 90 builds complete" since the
   fix: `dse_watch.py` kept only CSV rows whose hash equals the current circuit's, and the fix changed the 54 attention
   hashes while the running driver keeps its old ones. A row now also counts when its run folder exists on disk

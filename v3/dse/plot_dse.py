@@ -11,9 +11,14 @@ workloads, X = A, D, E, ADP, EDAP. Two views, one folder each under dse/results/
 ADP view (the current one, user 2026-10-16: latency vs area per family, area-delay product across the families),
 from adp/latency_area.json, written to adp/:
   dse_la.{png,pdf}                              three panels side by side (for a paper)
-  dse_la_fc.png, dse_la_attention.png           per family: (a) G_D vs G_A with the Pareto front, (b) the area split
-                                                per config (DPE tiles / CLBs / memory blocks), (c) the energy split
-                                                (DPE passes / CLB / port traffic / memory bytes); dse/results/breakdown.json
+  dse_la_fc.png, dse_la_attention.png           per family: (a) G_D vs G_A with the Pareto front, (b) the area per
+                                                config as a bar of its G_A over the lowest config's, split into DPE
+                                                tiles / CLBs / memory blocks, (c) the same for the energy (G_E; DPE
+                                                passes / CLB / port traffic / memory bytes); dse/results/breakdown.json
+                                                (user, 2026-10-27: bars x the lowest config, not 100 % each)
+  dse_critical_path.png                         the attention head's latency per config (G_D over the lowest config's)
+                                                split by the four stages of its critical path, GEMM / QK^T / softmax /
+                                                PV (user, 2026-10-27); dse/results/critical_path.json
   dse_adp_cross.png                             G_ADP in FC (x) vs G_ADP in attention (y), circles of equal distance
 EDAP view (the earlier one: energy x delay x area product), from edap/ranking_*.json, written to edap/:
   dse_{fc,attention}.{png,pdf}   per family, four panels:
@@ -415,20 +420,31 @@ ENERGY_SPLIT = (("dpe", "DPE passes", "#0072B2", "white"), ("clb", "CLB adds + c
                 ("mem", "memory bytes (block RAM)", "#CC79A7", "white"))
 
 
-def split_panel(ax, split: dict, front: set, title: str, parts: tuple = AREA_SPLIT, ylabel: str = "share of the area (%)"
-                ) -> None:
-    """A split per config (user, 2026-10-17; dse/breakdown.py's area_split / energy_split): stacked bars of the parts
-    in % of the total; configs grouped by R, the front configs' labels in bold, segments of 6 % and more labelled."""
+def split_panel(ax, split: dict, front: set, title: str, parts: tuple = AREA_SPLIT, ylabel: str = "share of the area (%)",
+                scale: dict | None = None, absent: dict | None = None) -> None:
+    """A split per config (user, 2026-10-17; dse/breakdown.py's area_split / energy_split): stacked bars of the parts,
+    configs grouped by R, the front configs' labels in bold. With `scale` (user, 2026-10-27) a bar is as tall as the
+    config's value over the lowest config's (the G ratio, the lowest bar 1), each segment is that config's share of
+    it, labelled in % of the bar, and the bar's height is written above it; without `scale` every bar is 100 %.
+    `absent`: {part: (builds where the part is 0, builds of the family)}, named in the legend."""
     cfgs = [f"{r}x{c}" for r in RS for c in CS if (r, c) in CONFIGS]
     x = np.arange(len(cfgs))
+    heights = np.array([scale[c] if scale else 100.0 for c in cfgs])
+    top = heights.max()
     bottom = np.zeros(len(cfgs))
     for k, lab, col, tcol in parts:
-        v = np.array([100 * split[c][k] for c in cfgs])
+        share = np.array([split[c][k] for c in cfgs])
+        v = share * heights
+        if absent and k in absent:
+            lab = f"{lab} (0 on {absent[k][0]} of {absent[k][1]} builds)"
         ax.bar(x, v, bottom=bottom, color=col, width=0.72, label=lab, zorder=2)
-        for xi, (b, h) in enumerate(zip(bottom, v)):
-            if h >= 6:
-                ax.text(xi, b + h / 2, f"{h:.0f}", ha="center", va="center", fontsize=8, color=tcol, zorder=3)
+        for xi, (b, h, s) in enumerate(zip(bottom, v, share)):
+            if s >= 0.06 and h >= 0.055 * top:
+                ax.text(xi, b + h / 2, f"{100 * s:.0f}", ha="center", va="center", fontsize=8, color=tcol, zorder=3)
         bottom += v
+    if scale:
+        for xi, h in enumerate(heights):
+            ax.text(xi, h + 0.012 * top, f"{h:.2f}×", ha="center", va="bottom", fontsize=8, zorder=3)
     for i in range(1, len(cfgs)):                                      # separators between the R groups
         if cfgs[i].split("x")[0] != cfgs[i - 1].split("x")[0]:
             ax.axvline(i - 0.5, color="#bbbbbb", lw=0.8, zorder=1)
@@ -437,37 +453,46 @@ def split_panel(ax, split: dict, front: set, title: str, parts: tuple = AREA_SPL
         if c in front:
             t.set_fontweight("bold")
     ax.set_xlim(-0.6, len(cfgs) - 0.4)
-    ax.set_ylim(0, 100)
+    ax.set_ylim(0, top * 1.09 if scale else 100)
     ax.set_ylabel(ylabel)
     ax.set_title(title, fontsize=10.5)
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2 if len(parts) > 3 else 3, fontsize=9,
               frameon=False)
 
 
-KIND_SPLIT = (("dpe_load", "DPE load (a pass's input burst)", "#0072B2", "white"),
-              ("dpe_compute", "DPE compute (slices, shift-acc, ACAM)", "#D55E00", "white"),
-              ("dpe_drain", "DPE drain (output words)", "#56B4E9", "black"),
-              ("stream", "stream (port words, FIFO reads)", "#E69F00", "black"), ("logic", "logic", "#999999", "black"))
-ROLE_SPLIT = (("gemm", "projections (gemm)", "#0072B2", "white"), ("qk", "QK DIMM", "#56B4E9", "black"),
-              ("sm", "online softmax", "#E69F00", "black"), ("pv", "PV DIMM", "#009E73", "white"),
-              ("acc", "accumulator", "#CC79A7", "white"), ("ctrl", "controller", "#999999", "black"))
+def x_lowest(la: dict, fam: str, key: str) -> dict:
+    """{config: G over the lowest config's G} of one family's key (G_A, G_E, G_D): the bars' heights."""
+    lo = min(c[key] for c in la[fam]["configs"])
+    return {c["config"]: c[key] / lo for c in la[fam]["configs"]}
 
 
-def critical_path(cp: dict, fronts: dict) -> None:
-    """Where the cycles go on the critical path (dse/config_table.py's critical_path.json `summary`): per config the
-    mean share of each kind of wait, attention by kind (a) and by module (b), FC by kind (c). Writes
-    dse_critical_path.{png,pdf}."""
-    s = cp["summary"]
-    fig, (ax, bx, cx) = plt.subplots(1, 3, figsize=(20.4, 7.0), constrained_layout=True)
-    split_panel(ax, {c: v["shares"] for c, v in s["attention"].items()}, set(fronts["attention"]),
-                "(a) attention head: the critical path by kind of wait\n(mean share over the 6 heads)", KIND_SPLIT,
-                "share of the cycles on the critical path (%)")
-    split_panel(bx, {c: v["shares"] for c, v in s["attention"].items()}, set(fronts["attention"]),
-                "(b) attention head: the critical path by module\n(mean share over the 6 heads)", ROLE_SPLIT,
-                "share of the cycles on the critical path (%)")
-    split_panel(cx, {c: v["shares"] for c, v in s["fc"].items()}, set(fronts["fc"]),
-                "(c) FC: the critical path by kind of wait\n(mean share over the 4 shapes)", KIND_SPLIT,
-                "share of the cycles on the critical path (%)")
+def absent_of(entries: dict, key: str, n: int, absentKey: str = "absent") -> dict:
+    """{part: (builds where the part is 0, builds)} over a family's configs, from the splits' absent counts."""
+    zero = {}
+    for v in entries.values():
+        for k, m in v[key][absentKey].items():
+            zero[k] = zero.get(k, 0) + m
+    return {k: (m, n) for k, m in zero.items()}
+
+
+STAGE_SPLIT = (("gemm", "GEMM (the projections)", "#0072B2", "white"), ("qk", "QKᵀ (the QK DIMM)", "#56B4E9", "black"),
+               ("sm", "softmax (online, with the o-carry)", "#E69F00", "black"), ("pv", "PV (the PV DIMM)", "#009E73", "white"))
+
+
+def critical_path(cp: dict, fronts: dict, la: dict) -> None:
+    """The attention head's latency by stage (user, 2026-10-27; dse/config_table.py's critical_path.json `summary`):
+    per config a bar of its G_D over the lowest config's, split by the four stages' shares of the critical path (the
+    geometric mean over the heads, scaled to 100 %; a stage absent from some head's path is 0 there, the legend says
+    on how many). Writes dse_critical_path.{png,pdf}."""
+    s = cp["summary"]["attention"]
+    nheads = len(la["attention"]["workloads"])
+    fig, ax = plt.subplots(figsize=(7.6, 6.8), constrained_layout=True)
+    split_panel(ax, {c: v["stages"] for c, v in s.items()}, set(fronts["attention"]),
+                f"attention head: latency per config, × the lowest config (G_D ratio),\nsplit by the stages of its "
+                f"critical path (shares: geometric means over the {nheads} heads)", STAGE_SPLIT,
+                "latency, × the lowest config", x_lowest(la, "attention", "G_D"),
+                absent_of({c: dict(stages=v) for c, v in s.items()}, "stages", nheads * len(s), "stages_absent")
+                if all("stages_absent" in v for v in s.values()) else None)
     for ext in ("png", "pdf"):
         fig.savefig(ADP / f"dse_critical_path.{ext}", dpi=160 if ext == "png" else None)
     plt.close(fig)
@@ -500,10 +525,9 @@ def latency_area(la: dict, bd: dict) -> dict:
     for ext in ("png", "pdf"):
         fig.savefig(ADP / f"dse_la.{ext}", dpi=150)
     plt.close(fig)
-    how = {"fc": f"share of the total summed over the {nfc} shapes",
-           "attention": f"geometric mean of each share over the {nat} shapes"}
     name = {"fc": "FC", "attention": "attention head"}
-    # the per-family figures (user, 2026-10-17): (a) the Pareto front, (b) the area split, (c) the energy split
+    # the per-family figures (user, 2026-10-17): (a) the Pareto front, (b) the area split, (c) the energy split; the
+    # bars x the lowest config, the shares geometric means over the shapes (user, 2026-10-27)
     for fam, fn, stem, loc in draw:
         if fam == "cross":
             fig, ax = plt.subplots(figsize=(6.8, 7.0), constrained_layout=True)
@@ -514,11 +538,16 @@ def latency_area(la: dict, bd: dict) -> dict:
             n = nfc if fam == "fc" else nat
             la_panel(ax, la[fam]["configs"], f"(a) {name[fam]}: latency vs area  ({n} workloads)")
             front = {c["config"] for c in la[fam]["configs"] if c["front"]}
+            how = f"shares: geometric means over the {n} shapes"
+            nb = n * len(bd[fam])
             split_panel(bx, {c: v["area_split"] for c, v in bd[fam].items()}, front,
-                        f"(b) {name[fam]}: area split per config\n({how[fam]})")
+                        f"(b) {name[fam]}: area per config, × the lowest config\n(G_A ratio, split by part; {how})",
+                        AREA_SPLIT, "area, × the lowest config", x_lowest(la, fam, "G_A"),
+                        absent_of(bd[fam], "area_split", nb))
             split_panel(cx, {c: v["energy_split"] for c, v in bd[fam].items()}, front,
-                        f"(c) {name[fam]}: energy split per config\n({how[fam]})", ENERGY_SPLIT,
-                        "share of the energy (%)")
+                        f"(c) {name[fam]}: energy per config, × the lowest config\n(G_E ratio, split by part; {how})",
+                        ENERGY_SPLIT, "energy, × the lowest config", x_lowest(la, fam, "G_E"),
+                        absent_of(bd[fam], "energy_split", nb))
         place_labels(fig, ax)
         clear_legend(fig, ax, loc, handles=hs + getattr(ax, "_extra", []), fontsize=8.5, framealpha=.92)
         fig.savefig(ADP / f"{stem}.png", dpi=160)
@@ -529,12 +558,12 @@ def latency_area(la: dict, bd: dict) -> dict:
 
 
 def main() -> None:
-    fronts = latency_area(json.loads((ADP / "latency_area.json").read_text()),
-                          json.loads((RESULTS / "breakdown.json").read_text()))
+    la = json.loads((ADP / "latency_area.json").read_text())
+    fronts = latency_area(la, json.loads((RESULTS / "breakdown.json").read_text()))
     print(f"wrote {ADP / 'dse_la.png'} and .pdf, dse_la_fc.png, dse_la_attention.png, dse_adp_cross.png | fronts {fronts}")
     cp = RESULTS / "critical_path.json"               # dse/config_table.py's; a projection folder has none
     if cp.exists():
-        critical_path(json.loads(cp.read_text()), fronts)
+        critical_path(json.loads(cp.read_text()), fronts, la)
         print(f"wrote {ADP / 'dse_critical_path.png'} and .pdf")
     else:
         print(f"no {cp}: no critical-path figure")

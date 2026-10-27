@@ -20,14 +20,18 @@ ctrl) and the kind of wait:
   logic        every other named latency: trees, registers, decisions, the writers (and the start's cycle)
 The parts are geometric means too, so they come close to their total but do not add up to it exactly.
 
-Table 3, the critical path as shares of T: by kind, then by module (the mean over the six heads of each share).
+Table 3, the critical path as shares of T: by kind, by module, then by stage (user, 2026-10-27: GEMM = the projections
+with the controller's start, QK^T = the QK DIMM, softmax = the online softmax with its o-carry accumulator, PV = the
+PV DIMM; STAGE_OF). Every share is the geometric mean over the six heads, scaled to 100 % (user, 2026-10-27: the
+geometric mean for every split); a share that is 0 on a head has a geometric mean of 0 and is counted as absent.
 Table 4, per head at two configs: the same shares, one row per head.
 Table 5, FC: the critical path by kind (one pass per row: the load, the slices, the first drain word, the tree and
-the serializer, the output words on the port); the mean over the four shapes of each share.
+the serializer, the output words on the port); the geometric mean over the four shapes of each share.
 
 Outputs: dse/results/attn_config_table.md (the tables) and dse/results/critical_path.json (every build's critical
-path: the cycles by kind, by module, by both; and `summary`: per family and config the geomean T and the mean share
-of each kind, attention also of each module, which dse/plot_dse.py and dse/results_page.py read). Inputs:
+path: the cycles by kind, by module, by both; and `summary`: per family and config the geomean T and the share of
+each kind, attention also of each module and each stage, with the absent counts, which dse/plot_dse.py and
+dse/results_page.py read). Inputs:
 dse/data.py (the priced tables) and the simulator. Part of dse/run_all.sh.
 Usage: python3 v3/dse/config_table.py [CONFIG ...] [--ref CONFIG] [--out FILE]     # default: the 8 configs,
          rows grouped by C with R inside; prints the tables
@@ -75,6 +79,12 @@ KIND_ORDER = ("dpe_load", "dpe_compute", "dpe_drain", "stream", "logic")
 KIND_NAME = {"dpe_load": "DPE load", "dpe_compute": "DPE compute", "dpe_drain": "DPE drain", "stream": "stream",
              "logic": "logic"}
 ROLE_ORDER = ("gemm", "qk", "sm", "pv", "acc", "ctrl")
+# the four stages of the head (user, 2026-10-27), and the module (role) of every segment -> its stage: the controller's
+# start (ctrl, and the sources x0 / st) goes with the projections, the o-carry accumulator with the softmax (its IP's
+# second module, LEDGER 2026-10-14)
+STAGE_ORDER = ("gemm", "qk", "sm", "pv")
+STAGE_NAME = {"gemm": "GEMM", "qk": "QK^T", "sm": "softmax", "pv": "PV"}
+STAGE_OF = {"gemm": "gemm", "ctrl": "gemm", "x0": "gemm", "st": "gemm", "qk": "qk", "sm": "sm", "acc": "sm", "pv": "pv"}
 GEO = ("xbar", "clb", "mem", "area", "energy", "cycles", "fmax", "latency", "adp", "edap") + KIND_ORDER
 
 
@@ -82,6 +92,22 @@ def geomean(xs: list) -> float:
     if not xs or min(xs) <= 0:
         raise ValueError(f"geomean needs positive values, got {xs}")
     return math.exp(st.mean(math.log(x) for x in xs))
+
+
+def shareSummary(perBuild: list, keys: tuple) -> dict:
+    """perBuild: one {key: share} per build -> `shares`: the geometric mean of each key's share over the builds,
+    scaled so the keys sum to 1 (user, 2026-10-27: the geometric mean for every split); a key that is 0 on some
+    build gets 0, `absent` counts those builds, and `present` is its geometric mean over the others."""
+    if not perBuild:
+        raise ValueError("no builds")
+    xs = {k: [b[k] for b in perBuild] for k in keys}
+    raw = {k: (geomean(v) if min(v) > 0 else 0.0) for k, v in xs.items()}
+    total = sum(raw.values())
+    if total <= 0:
+        raise ValueError("every key is 0 on some build: nothing to scale")
+    absent = {k: sum(1 for x in v if x <= 0) for k, v in xs.items() if min(v) <= 0}
+    present = {k: geomean([x for x in xs[k] if x > 0]) for k in absent if any(x > 0 for x in xs[k])}
+    return dict(shares={k: v / total for k, v in raw.items()}, absent=absent, present=present)
 
 
 # -- the critical path of one build ------------------------------------------------------------------------------
@@ -151,13 +177,20 @@ def headValues(r: dict, path: dict) -> dict:
     kinds["logic"] += sum(v for k, v in path["by_kind"].items() if k not in KIND_ORDER)   # the origin: the start
     roles = {role: path["by_role"].get(role, 0) for role in ROLE_ORDER}
     roles["ctrl"] += sum(v for role, v in path["by_role"].items() if role not in ROLE_ORDER)   # the sources' start
+    stages = {s: 0 for s in STAGE_ORDER}
+    for role, v in path["by_role"].items():
+        if role not in STAGE_OF:
+            raise SystemExit(f"{r['shape']} {r['config']}: the role {role!r} has no stage (STAGE_OF)")
+        stages[STAGE_OF[role]] += v
     return dict(xbar=mm2["xbar"], clb=mm2["clb"], mem=mm2["mem"], area=A, energy=E / 1e3, cycles=T,
                 fmax=float(r["fmax_mhz"]), latency=D, adp=A * D, edap=E * D * A, **kinds,
-                shares={k: v / T for k, v in {**kinds, **roles}.items()})
+                shares={k: v / T for k, v in {**kinds, **roles}.items()}, stages={k: v / T for k, v in stages.items()})
 
 
 def summarize(rows: list, paths: list, configs: tuple) -> list:
-    """Per config the geomean over the six heads of every value; the shares' means."""
+    """Per config the geomean over the six heads of every value, and the shares (shareSummary): by kind and by module
+    in `shares`, by stage in `stages`, with `absent` / `present` for the kinds and modules and `stages_absent` /
+    `stages_present` for the stages."""
     byBuild = {(p["workload"], p["config"]): p for p in paths if p["family"] == "attention"}
     out = []
     for cfg in configs:
@@ -166,7 +199,12 @@ def summarize(rows: list, paths: list, configs: tuple) -> list:
             raise SystemExit(f"{cfg}: {len(rs)} heads in the priced table, expected {len(SHAPES)}")
         hs = [headValues(r, byBuild[(r["shape"], cfg)]) for r in rs]
         s = {k: geomean([h[k] for h in hs]) for k in GEO}
-        s["shares"] = {k: st.mean(h["shares"][k] for h in hs) for k in KIND_ORDER + ROLE_ORDER}
+        kinds = shareSummary([h["shares"] for h in hs], KIND_ORDER)
+        roles = shareSummary([h["shares"] for h in hs], ROLE_ORDER)
+        stages = shareSummary([h["stages"] for h in hs], STAGE_ORDER)
+        s["shares"] = {**kinds["shares"], **roles["shares"]}
+        s["absent"], s["present"] = {**kinds["absent"], **roles["absent"]}, {**kinds["present"], **roles["present"]}
+        s["stages"], s["stages_absent"], s["stages_present"] = stages["shares"], stages["absent"], stages["present"]
         s["config"] = cfg
         out.append(s)
     return out
@@ -221,15 +259,17 @@ def table2(summary: list) -> str:
 
 
 def sharesHeader(first: str) -> list:
-    return [f"| {first} | T | " + " | ".join(KIND_NAME[k] for k in KIND_ORDER) + " | " + " | ".join(ROLE_ORDER) + " |",
-            "|---|---:|" + "---:|" * (len(KIND_ORDER) + len(ROLE_ORDER))]
+    return [f"| {first} | T | " + " | ".join(KIND_NAME[k] for k in KIND_ORDER) + " | " + " | ".join(ROLE_ORDER)
+            + " | " + " | ".join(STAGE_NAME[k] for k in STAGE_ORDER) + " |",
+            "|---|---:|" + "---:|" * (len(KIND_ORDER) + len(ROLE_ORDER) + len(STAGE_ORDER))]
 
 
 def table3(summary: list) -> str:
     lines = sharesHeader("config")
     for s in summary:
         lines.append(f"| {cfgName(s['config'])} | {s['cycles']:,.0f} | "
-                     + " | ".join(pct(s["shares"][k]) for k in KIND_ORDER + ROLE_ORDER) + " |")
+                     + " | ".join(pct(s["shares"][k]) for k in KIND_ORDER + ROLE_ORDER) + " | "
+                     + " | ".join(pct(s["stages"][k]) for k in STAGE_ORDER) + " |")
     return "\n".join(lines)
 
 
@@ -241,24 +281,27 @@ def table4(rows: list, paths: list, cfg: str) -> str:
             continue
         h = headValues(r, byBuild[(r["shape"], cfg)])
         lines.append(f"| {r['shape']} | {h['cycles']:,} | "
-                     + " | ".join(pct(h["shares"][k]) for k in KIND_ORDER + ROLE_ORDER) + " |")
+                     + " | ".join(pct(h["shares"][k]) for k in KIND_ORDER + ROLE_ORDER) + " | "
+                     + " | ".join(pct(h["stages"][k]) for k in STAGE_ORDER) + " |")
     return "\n".join(lines)
 
 
 def fcSummary(paths: list) -> dict:
-    """Per config the FC rows' geomean T and the mean share of T of each kind."""
+    """Per config the FC rows' geomean T and the share of T of each kind (shareSummary)."""
     out = {}
     for R, C in sorted(CONFIGS, key=lambda rc: (rc[1], rc[0])):
         cfg = f"{R}x{C}"
         ps = [p for p in paths if p["family"] == "fc" and p["config"] == cfg]
-        out[cfg] = dict(T=geomean([p["T"] for p in ps]),
-                        shares={k: st.mean(p["by_kind"].get(k, 0) / p["T"] for p in ps) for k in KIND_ORDER})
+        kinds = shareSummary([{k: p["by_kind"].get(k, 0) / p["T"] for k in KIND_ORDER} for p in ps], KIND_ORDER)
+        out[cfg] = dict(T=geomean([p["T"] for p in ps]), **kinds)
     return out
 
 
 def pathSummary(summary: list, paths: list) -> dict:
     """The per-config summary written into critical_path.json: attention (the configs of the run) and FC."""
-    return dict(attention={s["config"]: dict(T=s["cycles"], shares=s["shares"]) for s in summary},
+    return dict(attention={s["config"]: {k: s[k] for k in ("shares", "absent", "present", "stages", "stages_absent",
+                                                           "stages_present")} | dict(T=s["cycles"])
+                           for s in summary},
                 fc=fcSummary(paths))
 
 
@@ -300,9 +343,11 @@ geometric means too, so they come close to their total but do not add up to it e
 
 ## 3. The critical path as shares of T
 
-By kind, then by module (the module whose wait the cycle is: the projections gemm, the QK and PV DIMMs, the online
-softmax sm, the accumulator acc, the controller); the mean over the six heads of each share. A cycle that two inputs
-set together is charged to the first the model names (a tie).
+By kind, by module (the module whose wait the cycle is: the projections gemm, the QK and PV DIMMs, the online
+softmax sm, the accumulator acc, the controller), then by stage (GEMM = gemm with the controller's start, QK^T = qk,
+softmax = sm with the accumulator acc, PV = pv). Each share is the geometric mean over the six heads, scaled to
+100 %; a share that is 0 on a head has a geometric mean of 0. A cycle that two inputs set together is charged to the
+first the model names (a tie).
 
 {table3(summary)}
 
@@ -311,7 +356,7 @@ set together is charged to the first the model names (a tie).
 ## 4. FC: the critical path by kind
 
 One pass per row (the load of min(R, K) rows, the slices, the first drain word, the tree and the serializer, the
-output words on the port); the mean over the four shapes of each share.
+output words on the port); the geometric mean over the four shapes of each share, scaled to 100 %.
 
 {table5(paths)}
 """
@@ -328,6 +373,27 @@ def selfTest() -> int:
             n += 1
         else:
             raise AssertionError(f"geomean accepted {bad}")
+    # shareSummary: equal shares stay; a key absent once is 0 and the rest is scaled to 1, with its geometric mean
+    # where present kept; two keys with equal geometric means split evenly; a key never present has no `present`;
+    # every key absent somewhere, or no builds, is refused
+    same = shareSummary([{"a": .25, "b": .75}] * 3, ("a", "b"))
+    assert all(abs(same["shares"][k] - v) < 1e-12 for k, v in (("a", .25), ("b", .75))) and same["absent"] == {} \
+        and same["present"] == {}; n += 1
+    one = shareSummary([{"a": .5, "b": .5}, {"a": 0.0, "b": 1.0}], ("a", "b"))
+    assert one["shares"] == {"a": 0.0, "b": 1.0} and one["absent"] == {"a": 1} and abs(one["present"]["a"] - .5) < 1e-12
+    n += 1
+    even = shareSummary([{"a": .2, "b": .8}, {"a": .8, "b": .2}], ("a", "b"))
+    assert all(abs(even["shares"][k] - .5) < 1e-12 for k in "ab"); n += 1
+    never = shareSummary([{"a": 0.0, "b": 1.0}] * 2, ("a", "b"))
+    assert never["shares"] == {"a": 0.0, "b": 1.0} and never["absent"] == {"a": 2} and never["present"] == {}; n += 1
+    for bad in (lambda: shareSummary([{"a": 0.0, "b": 1.0}, {"a": 1.0, "b": 0.0}], ("a", "b")),
+                lambda: shareSummary([], ("a",))):
+        try:
+            bad()
+        except ValueError:
+            n += 1
+        else:
+            raise AssertionError("shareSummary accepted a split with nothing to scale")
     rows = data.attentionRows()
     paths = allPaths()                                 # checkPath ran on every build: the sum, untraced, negative
     assert len(paths) == (len(SHAPES) + len(FC_SHAPES)) * len(CONFIGS); n += 1
@@ -351,13 +417,21 @@ def selfTest() -> int:
         want = {"origin": 0, "dpe_load": 1, "dpe_compute": 8, "dpe_drain": 1,
                 "logic": ((V - 1).bit_length() if V > 1 else 0) + 1, "stream": 8}
         assert p["by_kind"] == want, (p["workload"], p["config"], p["by_kind"], want); n += 1
-    # attention: the kinds and roles known, every kind on every head's path (so the geomeans hold), the shares sum
-    # to 1, the first token's projection load opens every single-run head's path
+    # attention: the kinds and roles known and every role in a stage, every kind on every head's path (so the geomeans
+    # hold), the stages' cycles add up to T, the first token's projection load opens every single-run head's path
+    byBuild = {(p["workload"], p["config"]): p for p in paths if p["family"] == "attention"}
     for p in paths:
         if p["family"] != "attention":
             continue
         assert set(p["by_kind"]) <= set(KIND_ORDER) | {"origin"} and set(p["by_role"]) <= set(ROLE_ORDER) | {"x0", "st"}
+        assert set(p["by_role"]) <= set(STAGE_OF) and set(STAGE_OF.values()) == set(STAGE_ORDER)
         assert all(p["by_kind"].get(k, 0) > 0 for k in KIND_ORDER), (p["workload"], p["config"], p["by_kind"])
+        n += 1
+    for r in rows:
+        h = headValues(r, byBuild[(r["shape"], r["config"])])
+        assert abs(sum(h["stages"].values()) - 1) < 1e-12 and abs(sum(h["shares"][k] for k in ROLE_ORDER) - 1) < 1e-12
+        assert abs(h["stages"]["sm"] - h["shares"]["sm"] - h["shares"]["acc"]) < 1e-12, (r["shape"], r["config"])
+        assert abs(h["stages"]["qk"] - h["shares"]["qk"]) < 1e-12 and abs(h["stages"]["pv"] - h["shares"]["pv"]) < 1e-12
         n += 1
     s = summarize(rows, paths, DEFAULT)
     cs = [int(x.split("x")[1]) for x in DEFAULT]                          # by C, then R: the whole design space
@@ -366,6 +440,12 @@ def selfTest() -> int:
     for x in s:
         assert abs(sum(x["shares"][k] for k in KIND_ORDER) - 1) < 1e-12, x["config"]
         assert abs(sum(x["shares"][r] for r in ROLE_ORDER) - 1) < 1e-12, x["config"]
+        assert abs(sum(x["stages"][k] for k in STAGE_ORDER) - 1) < 1e-12, x["config"]
+        # a stage's absent count is the number of this config's heads whose path never waits on it
+        heads = [byBuild[(r["shape"], x["config"])] for r in rows if r["config"] == x["config"]]
+        for k in STAGE_ORDER:
+            missing = sum(1 for p in heads if not any(STAGE_OF[role] == k and v > 0 for role, v in p["by_role"].items()))
+            assert x["stages_absent"].get(k, 0) == missing and (x["stages"][k] == 0) == (missing > 0), (x["config"], k)
         n += 1
     # table 1: the reference is the lowest ADP (all 1.00), the chain holds, ADP / EDAP are rank.py's G ratios (the
     # normalization by the worst config cancels); latency_ns is stored to 0.001 ns, so 1e-6 relative
@@ -397,12 +477,17 @@ def selfTest() -> int:
     sub = summarize(rows, paths, ("128x64", "256x128"))
     text = document(sub, rows, paths, None, ("128x64", "256x128"))
     assert text.count("\n| 128×64 |") == 4 and "Per head at 128×64" in text and "## 4. FC" in text; n += 1
-    # the JSON summary: the attention configs of the run, every FC config, shares that sum to 1
+    # the JSON summary: the attention configs of the run, every FC config, shares that sum to 1, the stages with
+    # their absent counts on the attention side only
     ps = pathSummary(sub, paths)
     assert list(ps["attention"]) == ["128x64", "256x128"] and len(ps["fc"]) == len(CONFIGS); n += 1
-    for fam in ps.values():
-        for cfg, v in fam.items():
-            assert abs(sum(v["shares"][k] for k in KIND_ORDER) - 1) < 1e-12 and v["T"] > 0, (cfg, v); n += 1
+    for fam, entries in ps.items():
+        for cfg, v in entries.items():
+            assert abs(sum(v["shares"][k] for k in KIND_ORDER) - 1) < 1e-12 and v["T"] > 0, (cfg, v)
+            assert ("stages" in v) == (fam == "attention") and "absent" in v and "present" in v, (fam, cfg)
+            if fam == "attention":
+                assert abs(sum(v["stages"][k] for k in STAGE_ORDER) - 1) < 1e-12, (cfg, v["stages"])
+            n += 1
     print(f"config_table self-test: ALL PASS ({n} checks on {len(paths)} builds)")
     return 0
 
@@ -423,8 +508,8 @@ def main() -> int:
     text = document(summary, rows, paths, a.ref, configs)
     print(text)
     Path(a.out).write_text(text)
-    OUT_JSON.write_text(json.dumps(dict(kinds=KIND_ORDER, roles=ROLE_ORDER, summary=pathSummary(summary, paths),
-                                        builds=paths), indent=1) + "\n")
+    OUT_JSON.write_text(json.dumps(dict(kinds=KIND_ORDER, roles=ROLE_ORDER, stages=STAGE_ORDER, stage_of=STAGE_OF,
+                                        summary=pathSummary(summary, paths), builds=paths), indent=1) + "\n")
     print(f"-> {a.out}\n-> {OUT_JSON}")
     return 0
 
