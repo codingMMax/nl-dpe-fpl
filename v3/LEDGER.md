@@ -28,7 +28,8 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
     The pipeline was re-run, with the same results and only the page note changed. Both pages are republished: ADP
     version 24 (https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR), EDAP version 5
     (https://claude.ai/artifact/Bav6WbouBVykbYQ2sMhN12).
-  - Open: the commit, Needs you 28 (c).
+  - Committed `23e47e2` (49 files). Your push: `! git push origin main` (origin/main = `5a4d4a8`; main is 3 commits
+    ahead, 4 with this record).
 - **2026-10-26 14:50, FC-2048x256@512×64 has its three seeds: 11, 31 and 47, Fmax 272.4 MHz** (was seed 11 alone,
   290.9). The 15 primes 29–89 ran in parallel (14:20–14:37): 5 routed (29, 31, 41, 47, 67), 10 unroutable at
   W = 300; with seeds 11–23, 6 of 20 route. Your pick, set before the results: seed 11 + the first two routed seeds
@@ -552,8 +553,11 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
       - Check how the CSV is rewritten before the run: the other 80 builds' folders carry the old hashes.
     - (b) (done 2026-10-27: ADP version 24, EDAP version 5.) **Republish the two pages** with the re-priced results;
       the lede says that 512×128's builds ran on the 3 × 9 tile.
-    - (c) **The commit** of the rule, the re-price and simulator-v2 (with the uncommitted work of 2026-10-26/27),
-      and your push.
+    - (c) (done 2026-10-27: `23e47e2`, 49 files; your push: `! git push origin main`.) **The commit** of the rule,
+      the re-price and simulator-v2 (with the uncommitted work of 2026-10-26/27).
+      - Your simulator-v2 work in progress is in it (`core.py`, `gemm.py`, and the new `utils.py` that `gemm.py`
+        imports).
+      - Left out: the empty `simulator-v2/dimm.py` and the strays `arch.info` and `rtl_flow/CLAUDE.md`.
 
 ## Log
 
