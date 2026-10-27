@@ -163,7 +163,7 @@
   },
   "512x128": {
    "crossbars": 4.25,
-   "tile_cells": 27,
+   "tile_cells": 18,
    "clb_count": 64.25,
    "cycles": 19.5,
    "fmax_mhz": 396.20574999999997,
@@ -171,8 +171,8 @@
    "pass_price_pj": 40.2775,
    "pass_price_full_pj": 41.227900000000005,
    "area_split": {
-    "dpe": 0.6410614525139665,
-    "clb": 0.35893854748603354,
+    "dpe": 0.5435168738898757,
+    "clb": 0.4564831261101243,
     "mem": 0.0,
     "method": "share of the total summed over the shapes"
    },
@@ -379,7 +379,7 @@
   },
   "512x128": {
    "crossbars": 173,
-   "tile_cells": 27,
+   "tile_cells": 18,
    "clb_count": 26299.5,
    "cycles": 4291.333333333333,
    "fmax_mhz": 98.1565,
@@ -387,9 +387,9 @@
    "pass_price_pj": 37.10461209050165,
    "pass_price_full_pj": 41.227900000000005,
    "area_split": {
-    "dpe": 0.14621696554318145,
-    "clb": 0.8282003111466116,
-    "mem": 0.02535640254598355,
+    "dpe": 0.1024731656489805,
+    "clb": 0.8706408386952906,
+    "mem": 0.026655773104415647,
     "method": "geometric mean of the per-shape shares"
    },
    "energy_split": {

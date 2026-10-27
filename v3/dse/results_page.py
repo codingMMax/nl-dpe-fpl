@@ -3,10 +3,12 @@
   adp/dse_results.html        latency vs area (user, 2026-10-16) per family and across the families, from dse/rank.py's
                               adp/latency_area.json and dse/plot_dse.py's dse_la_{fc,attention}.png, dse_adp_cross.png
                               and dse_critical_path.png (published beside the page); EDAP against ADP per family, from
-                              edap/ranking_*.json; the critical path from dse/config_table.py's critical_path.json
+                              edap/ranking_*.json; the critical path from dse/config_table.py's critical_path.json; each
+                              family's reading (why its front, experiment.md §8-9) from dse/breakdown.py's breakdown.json
   edap/dse_results_edap.html  the earlier EDAP page (not published), from edap/ranking_*.json and its figures
 The raw data only: Fmax = the mean of the VTR seeds that routed (seed_note names any build with fewer than the 3).
 Usage: python3 v3/dse/results_page.py      (then publish the ADP page with its three PNGs)
+       python3 v3/dse/results_page.py --self-test      (span and narrow_leads on adversarial inputs)
 """
 from __future__ import annotations
 
@@ -77,7 +79,9 @@ def seed_lede() -> str:
 
 TILES = ("Crossbar tiles by the row-parallel rule (2026-10-22; experiment.md §5.1): R data pins in and C out, the "
          "height from the pins (60 per tile row), the width from the logic plus COFFE's local input crossbar, every "
-         "cell one CLB tile with its routing.")
+         "cell one CLB tile with its routing. The logic (2026-10-27): the cells, the ACAM, R input-buffer bits and "
+         "8C output-buffer bits, no DAC. That change took 512×128's tile from 3 × 9 cells to 2 × 9. Its builds were "
+         "placed and routed on the 3 × 9 tile, and its CLB, memory and Fmax come from those runs.")
 
 
 def png_size(name: str) -> tuple:
@@ -185,8 +189,8 @@ def la_table(rows: list, tid: str) -> str:
             f'</tbody></table></div>')
 
 
-def la_section(fid: str, title: str, img: str, alt: str, caption: str, rows: list) -> str:
-    return figure(fid, title, img, alt, caption) + "  " + la_table(rows, f"t_{fid}") + "\n</section>\n"
+def la_section(fid: str, title: str, img: str, alt: str, caption: str, rows: list, note: str = "") -> str:
+    return figure(fid, title, img, alt, caption) + "  " + la_table(rows, f"t_{fid}") + "\n" + note + "</section>\n"
 
 
 def front_caption(rows: list) -> str:
@@ -204,6 +208,60 @@ def bold_caption(rows: list) -> str:
 def front_text(rows: list, key: str = "G_A") -> str:
     fr = [c for c in rows if c["front"]]
     return ", ".join(cx(c["config"]) for c in sorted(fr, key=lambda c: c[key]))
+
+
+def span(v: list, fmt: str) -> str:
+    """The values' range in one format, one value where the two ends print alike."""
+    lo, hi = format(min(v), fmt), format(max(v), fmt)
+    return lo if lo == hi else f"{lo}–{hi}"
+
+
+def narrow_leads(g: dict, byC: dict) -> bool:
+    """True when the window widths' score ranges are disjoint and ordered by C (byC narrowest first, more than one
+    width): every config of a narrower window scores lower than every config of a wider one."""
+    Cs = list(byC)
+    return len(Cs) > 1 and all(max(g[c] for c in byC[a]) < min(g[c] for c in byC[b]) for a, b in zip(Cs, Cs[1:]))
+
+
+def fc_reading() -> str:
+    """Why FC's front is where it is (experiment.md §8.1, §9.3): every build is one pass, so the latency follows Fmax,
+    and fewer, larger tiles take less area."""
+    fcb = json.loads((RESULTS / "breakdown.json").read_text())["fc"]
+    la = {c["config"]: c for c in json.loads((ADP / "latency_area.json").read_text())["fc"]["configs"]}
+    T = [int(r["T_cycles"]) for r in data.fcRows()]
+    small, large = CP_ORDER[0], CP_ORDER[-1]
+    spread = lambda k: 100 * (max(fcb[c][k] for c in fcb) / min(fcb[c][k] for c in fcb) - 1)  # noqa: E731
+    return f"""  <div class="notes">
+    <p><b>Reading.</b> Every FC build is one pass of {min(T)}–{max(T)} cycles, so the latency differs mostly through Fmax: across the configs the mean cycles vary by {spread('cycles'):.0f} % and the mean Fmax by {spread('fmax_mhz'):.0f} %, from {fcb[small]['fmax_mhz']:.0f} MHz at {cx(small)} ({fcb[small]['crossbars']:.3g} crossbars on average) to {fcb[large]['fmax_mhz']:.0f} MHz at {cx(large)} ({fcb[large]['crossbars']:.3g}). The fewer, larger tiles also take less area: G<sub>A</sub> {la[small]['G_A']:.2f} at {cx(small)}, {la[large]['G_A']:.2f} at {cx(large)}.</p>
+  </div>
+"""
+
+
+def att_reading() -> str:
+    """The head by window width I = C (experiment.md §8.2, §9.2): a wider window cuts the cycles, but the CLBs grow with
+    I and Fmax falls, so by ADP the narrowest window leads."""
+    at = json.loads((RESULTS / "breakdown.json").read_text())["attention"]
+    la = json.loads((ADP / "latency_area.json").read_text())
+    cs, g = {c["config"]: c for c in la["attention"]["configs"]}, la["adp"]["attention"]["G_ADP"]
+    byC = {C: [c for c in CP_ORDER if c.endswith(f"x{C}")] for C in sorted({int(c.split("x")[1]) for c in CP_ORDER})}
+    clb = {C: st.mean(at[c]["clb_count"] for c in cc) for C, cc in byC.items()}
+    rows = "".join(
+        f"<tr><td>{C}</td><td>{len(cc)}</td><td>{st.mean(at[c]['cycles'] for c in cc) / 1000:.1f}k</td>"
+        f"<td>{span([at[c]['clb_count'] / 1000 for c in cc], '.1f')}k</td>"
+        f"<td>{span([at[c]['fmax_mhz'] for c in cc], '.0f')}</td><td>{span([cs[c]['G_D'] for c in cc], '.2f')}</td>"
+        f"<td>{span([cs[c]['G_A'] for c in cc], '.2f')}</td><td>{span([g[c] for c in cc], '.3f')}</td></tr>"
+        for C, cc in byC.items())
+    Cs, best = list(byC), min(g, key=g.get)
+    steps = ", then ".join(f"×{clb[b] / clb[a]:.1f} from C = {a} to {b}" for a, b in zip(Cs, Cs[1:]))
+    end = (f"Each step in C costs more area than it saves in latency, so by G<sub>ADP</sub> every C = {Cs[0]} config "
+           f"beats every other config, {cx(best)} first ({g[best]:.3f})." if narrow_leads(g, byC) else
+           f"By G<sub>ADP</sub> {cx(best)} is best ({g[best]:.3f}).")
+    return f"""  <div class="tablewrap"><table class="ranks" id="t_att_c"><thead><tr><th>C = I</th><th>configs</th><th>cycles</th><th>CLBs</th><th>Fmax, MHz</th><th>G<sub>D</sub> latency</th><th>G<sub>A</sub> area</th><th>G<sub>ADP</sub></th></tr></thead><tbody>{rows}</tbody></table></div>
+  <p class="legend muted">The configs by window width I = C. Cycles: the mean over the shapes and the configs; CLBs and Fmax: the range of the config means, each a mean over the shapes; the scores: the range over the configs.</p>
+  <div class="notes">
+    <p><b>Reading.</b> A wider window cuts the head's cycles, but the soft logic follows the datapath width I: the CLB count grows {steps} (config means), and Fmax falls, so the latency falls less than the cycles. {end}</p>
+  </div>
+"""
 
 
 def adp_table(rows: list, tid: str = "t_cross") -> str:
@@ -329,19 +387,20 @@ def analysis_section() -> str:
         xb_by_d.setdefault(int(r["d"]), []).append(int(r["wc_vtr"]))
     xb_txt = ", ".join(f"{min(v)}" + (f"–{max(v)}" if max(v) > min(v) else "") + (" crossbars" if i == 0 else "")
                        + f" for d = {d}" for i, (d, v) in enumerate(sorted(xb_by_d.items())))
+    fc_xb = [int(r["wc_vtr"]) for r in data.fcRows()]  # the FC builds' crossbar counts (VPR's)
     fcp = [fcb[c]["passes"] for c in CP_ORDER]
-    clbAt = lambda C: st.mean(at[c]["clb_count"] for c in CP_ORDER if rc(c)[1] == C) / 1000  # noqa: E731
+    clbAt =lambda C: st.mean(at[c]["clb_count"] for c in CP_ORDER if rc(c)[1] == C) / 1000  # noqa: E731
     rng = lambda fam, k, f=1: (min(fam[c][k] for c in fam) * f, max(fam[c][k] for c in fam) * f)  # noqa: E731
     share = lambda fam, k: tuple(100 * v for v in rng({c: fam[c]["area_split"] for c in fam}, k))  # noqa: E731
     paid = lambda c: at[c]["pass_price_pj"]           # noqa: E731  the mean price paid per pass on the attention builds
     kp = lambda c: f"{at[c]['passes'] / 1000:.0f}k"   # noqa: E731
     return f"""<section aria-labelledby="h_why">
   <h2 id="h_why">Why attention and FC differ</h2>
-  <p class="lede">FC rewards large crossbars: a larger array holds more weights per tile, so a layer needs fewer tiles and less area, at the cost of longer passes. Attention rewards small crossbars: its crossbar count is set by the mapping, not by the array size, and each crossbar works on an I × I window (I = min(R, C)). A larger array adds area, energy per pass and soft logic, but no useful work.</p>
+  <p class="lede">FC rewards large crossbars: a larger array holds more weights per tile, so a layer needs fewer tiles, less area and less energy; with the one-pass bit-plane GEMM it also needs a shallower adder tree, and Fmax rises. Attention's crossbar count is set by the mapping, not by the array size, and each crossbar works on an I × I window (I = min(R, C)): a wider window (larger C) shortens the head but about doubles its soft logic, and a taller array (larger R at the same C) adds tile area and energy per pass but no work.</p>
   <div class="tablewrap"><table id="t_why"><thead><tr><th>R × C</th><th>FC crossbars</th><th>FC tile area</th><th>FC cycles</th><th>FC MHz</th><th>attention crossbars</th><th>attention CLB area</th><th>attention cycles</th><th>attention MHz</th></tr></thead><tbody>{rows}</tbody></table></div>
   <p class="legend muted">Crossbars, cycles and MHz: means over each family's workloads. Area shares from the VPR counts, summarized as in the figures above: attention the geometric mean of each share over its shapes, FC the share of the area summed over its shapes.</p>
   <div class="notes">
-    <p><b>Architecture.</b> FC is a weight-stationary GEMV: the crossbars store the weights, 1 to 64 tiles per build. Attention multiplies activations by activations, so its crossbars act as EXP and LOG converters with identity weights on one I-wide window per pass. Their number follows the head dimension ({xb_txt}) and hardly changes with the array size; at {cx(sparse)} only {100 * at[sparse]['used_cells']:.1f} % of a converter's cells are in use.</p>
+    <p><b>Architecture.</b> FC is a weight-stationary GEMV: the crossbars store the weights, {min(fc_xb)} to {max(fc_xb)} tiles per build. Attention multiplies activations by activations, so its crossbars act as EXP and LOG converters with identity weights on one I-wide window per pass. Their number follows the head dimension ({xb_txt}) and hardly changes with the array size; at {cx(sparse)} only {100 * at[sparse]['used_cells']:.1f} % of a converter's cells are in use.</p>
     <p><b>Area.</b> FC area is crossbar tiles ({share(fcb, 'dpe')[0]:.0f}–{share(fcb, 'dpe')[1]:.0f} %), and a larger tile stores a weight in less area ({fcb[large]['tile_cells'] / fcb[small]['tile_cells']:.0f}× the grid area for {math.prod(rc(large)) / math.prod(rc(small)):.0f}× the cells), so FC area is G<sub>A</sub> {la['fc'][small]['G_A']:.2f} at {cx(small)} and {la['fc'][large]['G_A']:.2f} at {cx(large)}.{rise_txt} Attention area is soft logic ({share(at, 'clb')[0]:.0f}–{share(at, 'clb')[1]:.0f} % CLB: about {clbAt(64):.1f}k CLBs at C = 64, {clbAt(128):.1f}k at 128, {clbAt(256):.1f}k at 256), plus crossbar tiles ({share(at, 'dpe')[0]:.0f}–{share(at, 'dpe')[1]:.0f} %) that grow with the array.</p>
     <p><b>Latency.</b> FC is one pass per tile, {rng(fcb, 'cycles')[0]:.0f}–{rng(fcb, 'cycles')[1]:.0f} cycles at {rng(fcb, 'fmax_mhz')[0]:.0f}–{rng(fcb, 'fmax_mhz')[1]:.0f} MHz. Attention takes {rng(at, 'cycles', 1e-3)[0]:.0f}k–{rng(at, 'cycles', 1e-3)[1]:.0f}k cycles at {rng(at, 'fmax_mhz')[0]:.0f}–{rng(at, 'fmax_mhz')[1]:.0f} MHz. Its projections stream every token through one GEMM copy, one crossbar pass per token and a pass every 10 cycles (8 bit planes in, 8 out), so their span follows n; the rest of the path is the score and probability streams between the modules, 8 planes per window, and the softmax's own passes. Where the cycles go, exactly, is the critical-path section below: DPE compute is {cp_range(cp, 'dpe_compute', CP_ORDER)} of them everywhere.</p>
     <p><b>Energy.</b> A crossbar pass fires the whole array (the cells, the ACAM on every column, the output buffer) and reads only the rows in use, so an attention pass costs {paid(small):.1f} pJ at {cx(small)} and {paid(large):.1f} pJ at {cx(large)} on average (the full array would be {at[small]['pass_price_full_pj']:.1f} and {at[large]['pass_price_full_pj']:.1f}). FC needs fewer passes as the array grows ({max(fcp):.0f} to {min(fcp):.0f} on average over its shapes), so its energy falls with size. Attention's pass count depends on I only (about {kp('128x64')}, {kp('128x128')}, {kp('256x256')} at I = 64, 128, 256), and the price still grows with R through the cells and the ACAM, so at a fixed I its energy rises with R.</p>
@@ -372,11 +431,11 @@ def main() -> int:
 {la_section("fc", "FC", "dse_la_fc.png",
             f"FC: G_D against G_A for {k['nCfg']} crossbar configs with the Pareto front, then each config's area split and energy split as stacked bars",
             f"{nfc} workloads, M × K × N: 1 × 512 × 128, 1 × 2048 × 256, 1 × 256 × 512, 1 × 512 × 512. (a) {front_caption(la['fc']['configs'])} (b) Each config's area split into DPE tiles, CLBs and memory blocks (the VPR counts). (c) Its energy split into the DPE passes, the CLB adds, the passes' block-RAM port traffic and the memory bytes (the simulator's ledger). Both as the share of the total summed over the {nfc} shapes: several FC builds have no memory block and no CLB add, so a geometric mean of those shares would be 0. {bold_caption(la['fc']['configs'])}",
-            la["fc"]["configs"])}
+            la["fc"]["configs"], fc_reading())}
 {la_section("att", "Attention head", "dse_la_attention.png",
             f"Attention: G_D against G_A for {k['nCfg']} crossbar configs with the Pareto front, then each config's area split and energy split as stacked bars",
             f"{nat} workloads (n, d<sub>model</sub>, d): ViT-B/16 (256, 768, 64), DeiT-T (256, 192, 64), BERT-base (128, 768, 64), BERT-Tiny (128, 128, 64), JetFormer-150P (32, 64, 32), JetFormer-JetClass (128, 128, 16). (a) {front_caption(la['attention']['configs'])} (b) Each config's area split into DPE tiles, CLBs and memory blocks (the VPR counts). (c) Its energy split into the DPE passes, the CLB adds and compares, the passes' block-RAM port traffic and the memory bytes (the simulator's ledger). Both as the geometric mean of each share over the {nat} shapes. {bold_caption(la['attention']['configs'])}",
-            la["attention"]["configs"])}
+            la["attention"]["configs"], att_reading())}
 {analysis_section()}
 {critical_path_section()}
 {figure("cross", "Across the families: area-delay product", "dse_adp_cross.png",
@@ -477,6 +536,35 @@ def main_edap() -> int:
     return 0
 
 
+def _self_test() -> int:
+    """span and narrow_leads on adversarial inputs: no value, one value, two ends that print alike, an unsorted and a
+    negative range; window widths ordered, overlapping, tied at a boundary, a single width, a wider window best."""
+    fails = []
+
+    def want(name: str, got, exp) -> None:
+        if got != exp:
+            fails.append(f"{name}: {got!r}, expected {exp!r}")
+    try:
+        fails.append(f"span of no value: {span([], '.1f')!r}, expected a ValueError")
+    except ValueError:
+        pass
+    want("span of one value", span([5.0], ".1f"), "5.0")
+    want("span, the ends print alike", span([0.3321, 0.3324], ".3f"), "0.332")
+    want("span, unsorted", span([113.4, 103.2, 108.8], ".0f"), "103–113")
+    want("span, negative", span([-16.2, 0.4], ".0f"), "-16–0")
+    g = {"128x64": 0.33, "512x64": 0.36, "256x128": 0.48, "512x256": 0.92}
+    by = {64: ["128x64", "512x64"], 128: ["256x128"], 256: ["512x256"]}
+    want("narrow_leads, ordered", narrow_leads(g, by), True)
+    want("narrow_leads, overlapping", narrow_leads({**g, "512x64": 0.50}, by), False)
+    want("narrow_leads, tied at a boundary", narrow_leads({**g, "512x64": 0.48}, by), False)
+    want("narrow_leads, a single width", narrow_leads({"128x64": 0.3}, {64: ["128x64"]}), False)
+    want("narrow_leads, a wider window best", narrow_leads({**g, "512x256": 0.1}, by), False)
+    print(f"results_page self-test: {'ALL PASS' if not fails else 'FAIL'}" + "".join(f"\n  {f}" for f in fails))
+    return 0 if not fails else 1
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        sys.exit(_self_test())
     main()
     main_edap()

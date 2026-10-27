@@ -100,6 +100,9 @@ bit-plane RTL ran 2026-10-23 to 26; results and analysis are in `v3/docs/experim
   `simulator/platform/area.py footprint`).
   - $H = \lceil \max(R + 7, C + 5) / 60 \rceil$ and $W = \lceil (A_{logic} + A_{xbar}) / (2239\,H) \rceil$, where $A_{xbar}$
     is COFFE's local input crossbar.
+  - $A_{logic}$ (user, 2026-10-27) is the cells and the ACAM, plus $R$ input-buffer bits and $8C$ output-buffer bits at
+    0.1729 µm² per bit (one entry is 8 bits, per the NL-DPE paper). There is no DAC. Until then it was two buffers of
+    $\max(R, C)$ entries plus $4C$ DACs. This changed one tile: 512×128 went from 3×9 to 2×9.
   - The v2 regression tests keep the legacy tiles (`rule="legacy"`).
   - The arch XMLs are `vtr/arch/nl_dpe_<R>x<C>_auto.xml`, the 9 row-parallel ones (`vtr/gen_arch.py --check`; no swappable
     pins: VPR's post-route pin fix-up aborts on `equivalent="full"`, 2026-10-23). One folder, one set of result files
@@ -107,15 +110,19 @@ bit-plane RTL ran 2026-10-23 to 26; results and analysis are in `v3/docs/experim
   - The simulator's cycles follow the bit-plane pass since 2026-10-22 (10 cycles per pass, 8 plane words per window;
     `v3/ip/xbar/spec.md`; pinned to the bit-plane RTL by GATE 2 on 2026-10-23). The results below are the bit-plane
     RTL's: the DSE VTR sweep of 2026-10-23 to 26 (52 h 28 min, 90 builds, seeds 11 / 13 / 17), priced on 2026-10-26.
-- Results (2026-10-26; the bit-plane RTL, the sweep of 2026-10-23/26, 9 configs, row-parallel tiles):
+- Results (2026-10-26; the bit-plane RTL, the sweep of 2026-10-23/26, 9 configs, row-parallel tiles; re-priced 2026-10-27
+  for the tile logic above). 512×128's 10 builds keep the CLB, memory and Fmax of their 3×9-tile runs; the user
+  decided on no re-run. Only its area moved: G_A 0.216 → 0.167 in FC and 0.527 → 0.501 in attention. No front
+  changed.
   - the FC front is 512×256 alone ($G_A$ 0.16, $G_D$ 0.47); by ADP 512×256 → 512×128 → 256×256 → 512×64 → 256×128 →
     256×64 → 128×128 → 128×64 → 64×64. Every FC build is one pass of 19–24 cycles at 166–451 MHz (config means
     226–414);
   - attention's front is 128×64 → 256×64 → 512×64 → 256×128 → 512×256; by $G_{ADP}$ 128×64 (0.332), 256×64 (0.339),
     512×64 (0.358), 64×64 (0.364). The head's cycles fall with $I$ (6.3k / 4.3k / 3.3k at $C$ = 64 / 128 / 256) while its CLB
     area (14.6k / 27k / 53k) rises and Fmax falls (103–113 / 96–101 / 78–82 MHz);
-  - across the families (ADP) the front is 512×64 → 256×64 → 128×64 → 512×128 → 512×256; closest to the origin 512×64
-    ($d$ 0.383) and 256×64 (0.390).
+  - across the families (ADP) the front is 512×64 → 256×64 → 512×128 → 128×64 → 512×256 (by $d$; 512×128 0.513 and
+    128×64 0.514 tie, and before 2026-10-27 512×128 had 0.543); closest to the origin 512×64 ($d$ 0.383) and 256×64
+    (0.390).
   - Before (2026-10-22: the 2026-10-16 run at $N_E = 2d$ re-priced with the row-parallel tiles, pre-bit-plane cycles): FC
     front 512×256 → 256×256 → 256×128 → 256×64 → 128×128 → 128×64; attention 128×64 alone; cross 128×64 and 256×128. On
     2026-10-16 (12 configs, legacy tiles): FC 512×128 → 256×128 → 256×64 → 128×64; cross 256×128, 256×64, 128×64.

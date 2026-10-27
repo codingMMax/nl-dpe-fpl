@@ -1,10 +1,10 @@
 {
-  "rule": "row_parallel (docs/experiment.md §5.1, user 2026-10-22): H = ceil(max(R + control_pins, C + status_pins) / pins_per_tile_row); W = ceil((logic + local crossbar) / (H x one grid cell, 66,117 MWTA)); read by simulator/platform/area.py",
+  "rule": "row_parallel (docs/experiment.md §5.1, user 2026-10-22; the buffers and no DAC, user 2026-10-27): H = ceil(max(R + control_pins, C + status_pins) / pins_per_tile_row); W = ceil((logic + local crossbar) / (H x one grid cell, 66,117 MWTA)); logic = the cells and the ACAM with its XOR + R input-buffer bits + C x P output-buffer bits; read by simulator/platform/area.py",
   "pins_per_tile_row": 60,
   "control_pins": 7,
   "status_pins": 5,
-  "dac_um2_per_col": 0.30546875,
-  "dac_source": "nl_dpe/area_power.py: 0.0000782 mm^2 per 1024 DACs, 4 DACs per column",
+  "buffer_bits_per_entry": 8,
+  "buffer_source": "user 2026-10-27: the input buffer holds one plane (R bits), the output buffer the C outputs of P bits; one entry of nl_dpe.json's area_um2_per_entry (nl_dpe/area_power.py: 0.0003542 mm^2 per 256 entries) is 8 bits (the NL-DPE paper). Until 2026-10-27: two buffers of max(R, C) entries and 4 DACs per column (dac_um2_per_col 0.30546875, area_power.py: 0.0000782 mm^2 per 1024 DACs); no DAC since (user: under 1 % of area and power)",
   "local_crossbar_um2": {
     "64": 221.171477274,
     "128": 679.785877064,

@@ -5,6 +5,30 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
 
 ## Status
 
+- **2026-10-27, the crossbar tile's logic is counted your way, and the DSE is re-priced on it** (your go: "go ahead
+  with steps 1-3 and the re-price"). The logic is the cells and the ACAM, plus R input-buffer bits and 8C
+  output-buffer bits at 0.1729 µm² per bit (an 8-bit entry), with no DAC (Decisions 2026-10-27).
+  - **One tile changes:** 512×128, from 3 × 9 to 2 × 9 (1.977 columns). The other eight keep their shape; their block
+    area falls by 0.7–5.1 %.
+  - **The results** (512×128's VTR metrics are still its 3 × 9 runs'):
+    - 512×128: FC $G_A$ 0.216 → 0.167 and $G_{ADP}$ 0.107 → 0.082 (still 2nd); attention $G_A$ 0.527 → 0.501 and
+      $G_{ADP}$ 0.532 → 0.506 (still 6th);
+    - the cross-family $d$ 0.543 → 0.513: 4th, 0.001 ahead of 128×64;
+    - EDAP: attention 7th → 6th, and the FC front ($G_D$ against $G_E \cdot G_A$) is now 512×256 and 512×128.
+    - **No ADP front changes, and no other row moves.**
+  - **Gates:** `testArea` (new rule, 122 checks), `f2_check` ALL PASS, `gen_arch --check` 9/9 (11 planted faults
+    caught), `checkEquivalence` ALL EQUAL on the new reference `ref_2026-10-27_tile`. Against `ref_2026-10-23_w1`
+    the only differences are the 10 rows of 512×128 (area columns). The `results_page`, `data` and `vtr_dse`
+    self-tests pass.
+  - **Found and fixed on the way:** the committed `attn_vtr_results.csv` began "cshape" for "shape", so
+    `run_all.sh` stopped at `attn_rows.py`. A stray character came in on 2026-10-26 at 14:47:57, after the 14:40
+    pricing, and was committed in `a4cca72`. The 54 rows equal the published priced rows' inputs, so the published
+    results were unaffected. Header restored.
+  - **Then (your decision):** no VTR re-run for 512×128 ("I dont think the VTR results of 512x128 will change much").
+    The pipeline was re-run, with the same results and only the page note changed. Both pages are republished: ADP
+    version 24 (https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR), EDAP version 5
+    (https://claude.ai/artifact/Bav6WbouBVykbYQ2sMhN12).
+  - Open: the commit, Needs you 28 (c).
 - **2026-10-26 14:50, FC-2048x256@512×64 has its three seeds: 11, 31 and 47, Fmax 272.4 MHz** (was seed 11 alone,
   290.9). The 15 primes 29–89 ran in parallel (14:20–14:37): 5 routed (29, 31, 41, 47, 67), 10 unroutable at
   W = 300; with seeds 11–23, 6 of 20 route. Your pick, set before the results: seed 11 + the first two routed seeds
@@ -237,6 +261,10 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
 | 2026-10-23 | **Execution:** stages 0–3 of the plan (RTL with static gates, the 256×128 smoke, GATE 2 at 64×64) run without a go per step; then a DSE projection page (Fmax and CLB held at the 40-bit builds', memory and crossbars from the model) before the go for the DSE VTR run. The smoke wrapper keeps ports up to 2048 bits as pins (`smoke.WIDE`), so no DSE build gets wrapper logic. | user (plan approved) |
 | 2026-10-23 | **The soft-logic trims (options 1–4):** the DIMM drain registers each count once (sign XOR folded into the slice popcount; `OUT_LAT` $10 + [n_s > 1]$); E4 and E8 carry value words (`docs/architecture.md` §3.1: neither end is a crossbar), so the consumers' input corner-turns go; the accumulator's corner-turns A, B and the EXP hold are single buffers (`LOG_GAP` 16, `EXP_GAP` 17), which also leaves one LOG arithmetic. Cycles may grow where a module has slack (the accumulator holds 3–7 % of the critical path). The running smoke (the untrimmed bit-plane RTL) continues as the before measurement; a new smoke follows GATE 2. | user |
 | 2026-10-22 | **The 64×64 gates of the bit-plane pass:** the DIMM (16), softmax (18, plus the 128×64 case) and accumulator (19) corpora, the head bring-up (5) and gate H (6), after the RTL of every module (static gates only) and the head's VTR smoke at 256×128 (Rule No. 1). | user |
+| 2026-10-27 | **No DAC in the crossbar's area or energy.** The tile's $A_{logic}$ drops `nl_dpe/area_power.py`'s 4 DACs per column; energy never priced a DAC (v2's as-built model, 2026-10-03). | user ("the DAC area and energy are very small. ignorable, usually less than 1% of total area and power consumption") |
+| 2026-10-27 | **The crossbar's buffers are counted in bits:** the input buffer holds one plane ($R$ bits), the output buffer the $C$ outputs of $P$ bits. One entry of `area_power.py`'s buffers (0.0003542 mm² per 256 entries) is 8 bits, so a bit costs 0.1729 µm². This replaces two buffers of $\max(R, C)$ entries. One tile changes: 512×128, from 3 × 9 to 2 × 9 (`experiment.md` §5.1). | user ("it is 8 bit output and 1 bit input"; "one entry is 8 bits. I just checked the NL-DPE paper") |
+| 2026-10-27 | **The tile change is re-priced on the published VTR results,** an exception to "no interim re-pricing" (2026-10-23). The 512×128 builds keep the CLB, memory, crossbar count and Fmax measured on the 3 × 9 tile, flagged as such, until a re-run on the 2 × 9 tile (your go). The other eight configs keep their tile shape, so only their tile-area attribute changes. | user ("go ahead with steps 1-3 and the re-price") |
+| 2026-10-27 | **No VTR re-run for 512×128:** the re-priced results are the DSE's results. Its 10 builds keep the counts and Fmax of their 3 × 9-tile runs, priced with the 2 × 9 tile. 512×64 stays hard to route (FC-2048x256@512×64 routes on 6 of 20 seeds). Supersedes "until a re-run" in the row above. | user ("I dont think the VTR results of 512x128 will change much. and the 512x64 will remain hard to route. so lets just reprice the DSE and republish the pages with updated results") |
 
 ## Needs you
 
@@ -513,6 +541,19 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
       Open: 27 (f) after the extra seeds (above); the write-up of `docs/experiment.md` §8–9 on the new results (the
       pages' prose is already computed from the data); the commit of the results, the pipeline changes, the watcher
       and the resume tool (45 files changed or new since `5a4d4a8`), and your push.
+28. **The tile logic of 2026-10-27 (buffers in bits, no DAC): re-priced.** (a) and (b) are closed; (c) is open.
+    - (a) (decided 2026-10-27: no re-run, Decisions; the text below is kept for the record.) **The 512×128 VTR re-run
+      on its 2 × 9 tile:** 10 builds (4 FC + 6 attention).
+      - Today's rows keep the CLB, memory and Fmax of the 3 × 9 runs.
+      - The new tile has 512×64's pin density, 23.6 input pins per edge spot (21.6 on 3 × 9). That density left
+        FC-2048x256@512×64 routable on 6 of 20 seeds, so a seed may fail here too.
+      - The XMLs were regenerated, so every build's run hash (circuit + XML) changed. A run must name its builds:
+        `vtr_dse.py --build SHAPE@512x128` (each of the 10).
+      - Check how the CSV is rewritten before the run: the other 80 builds' folders carry the old hashes.
+    - (b) (done 2026-10-27: ADP version 24, EDAP version 5.) **Republish the two pages** with the re-priced results;
+      the lede says that 512×128's builds ran on the 3 × 9 tile.
+    - (c) **The commit** of the rule, the re-price and simulator-v2 (with the uncommitted work of 2026-10-26/27),
+      and your push.
 
 ## Log
 
@@ -2124,6 +2165,78 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
   0.358, 0.364; 0.48–0.54; 0.92–1.0 (the same order; FC's agree, 64×64 being the worst in both). Corrected here,
   in CLAUDE.md and in the memories; the pages always printed $G_{ADP}$. Commit `a4cca72`: 43 tracked files and
   `dse/dse_resume.py` (the strays `arch.info`, `rtl_flow/CLAUDE.md` left out). Patch `work/tmp/patch_experiment.py`.
+- 2026-10-26 19:55 **The ADP page explains each family's front; republished, version 23** (you: "can you bake this
+  explanation to the NL-DPE crossbar DPE page?"). `dse/results_page.py` adds two readings:
+  - **FC, under its table.** Every build is one pass of 19–24 cycles, so the latency differs mostly through Fmax.
+    Across the configs the mean cycles vary by 14 % and the mean Fmax by 83 %, from 226 MHz at 64×64 to 414 MHz at
+    512×256. The fewer, larger tiles also take less area.
+  - **Attention, under its table.** A table of the configs by window width $I = C$: cycles 6.3k / 4.3k / 3.3k, CLBs
+    14.6–15.2k / 26.2–28.5k / 50.9–55.2k, Fmax 103–113 / 96–101 / 78–82 MHz, plus the $G_D$, $G_A$ and $G_{ADP}$
+    ranges. Its reading: the CLBs grow ×1.8, then ×2.0, and Fmax falls, so by $G_{ADP}$ every $C = 64$ config beats
+    every other config, with 128×64 first (0.332). That conclusion is printed only when the widths' $G_{ADP}$ ranges
+    are disjoint and ordered (`narrow_leads`).
+  - Every number comes from `breakdown.json`, `latency_area.json` and the priced FC rows.
+  - Fixed on the way, in "Why attention and FC differ": two pre-bit-plane sentences, "at the cost of longer passes"
+    and "A larger array adds ... soft logic, but no useful work" (now the wording of experiment.md §9's "In short").
+    Also "1 to 64 tiles per build", which is 1 to 128 since 64×64 joined and is now computed from the rows.
+  - New `results_page.py --self-test` (span, narrow_leads on adversarial inputs): ALL PASS. The EDAP page is
+    byte-identical, and the figures are unchanged and were not re-sent. Not committed.
+- 2026-10-27 **simulator-v2 gets the crossbar tile; the buffers are counted in bits** (you: "edits the simulator-v2
+  first, change the .json and core.py accordingly"). Your decisions of the day:
+  - no DAC in area or energy ("very small ... ignorable");
+  - one buffer entry is 8 bits (the NL-DPE paper);
+  - the input buffer holds one plane (R bits), and the output buffer the C outputs of P bits.
+
+  The changes:
+  - **JSONs.** `nl_dpe.json` and `azure_lily.json` price the buffers per bit: 1.38359375 / 8 = 0.17294921875 µm².
+    `buffer_size` is gone. The `footprint` block in `nl_dpe.json` loses its unused `cell_mwta`, since `core.py` has
+    `TILE_MWTA`.
+  - **`core.py`.**
+    - Buffer units are `input_bit` (R) and `output_bit` (C × P), and the `buf_size` argument is gone.
+    - `footprint` is optional, so `azure_lily` loads again; it raised `KeyError` and stopped `python core.py`.
+    - `tile_shape` takes the larger pin side for the height, and logic + COFFE's local crossbar for the width.
+    - `total_block_area_mwta` is now a plain getter; the unused `_area2tile` is removed.
+    - You then removed the two `ValueError` checks from `tile_shape`. Those cases now fail with a `TypeError`.
+  - **`testCore.py`.** v3's `Platform` is read from v3's own JSONs, and buffers are compared at 8 bits per entry. A new
+    `testTile` covers:
+    - the 9 DSE tiles by hand, with 512×128 at 2×9 where v3 has 3×9;
+    - the 60-pin and whole-column boundaries, and C > R;
+    - stateless getters, and no tile without a footprint or outside COFFE's table.
+  - Results: 6 of 7 tests pass. `testProgram` fails as before: `program()` stores int32 weights where the test expects
+    int64. Log `work/tmp/simv2_testCore_each_2026-10-27_area.log`.
+  - Open in `core.py`, not touched: `CorePass.run` reads `pass_cycles['total']`, which no longer exists (now
+    `per_pass` / `interval`), and `per_pass` = 16, where a lone pass takes 18.
+- 2026-10-27 **v3 takes the tile logic; the DSE is re-priced** (you: "go ahead with steps 1-3 and the re-price").
+  - **Docs first:** `experiment.md` §5.1 (the rule, the table, the one changed tile), three Decisions rows.
+  - **Code:**
+    - `area.logicAreaUm2`: the cells and ACAM, plus R + C × P buffer bits at the per-entry area / 8, with no DAC.
+    - `nl_dpe_tile.json`: `buffer_bits_per_entry` 8 and its source; `dac_um2_per_col` is gone.
+    - `testArea.py`: the rule written out; COFFE's `logic_um2` moved by the old buffers and DACs; a row and a column
+      step; 512×128 → (2, 9).
+    - `checkEquivalence.py` defaults to `ref_2026-10-27_tile`.
+    - `results_page.py`'s tile note says 512×128 is priced on its 3 × 9 runs.
+    - simulator-v2's `testTile` now asserts v3's tiles and block areas equal its own.
+  - **The XMLs:** `gen_arch.py` regenerated all 9. One line each changes, the wc tile's area; 512×128's width also
+    goes from 3 to 2 (backup `work/tmp/arch_before_2026-10-27/`).
+  - **The re-price:** `run_all.sh`, 31 s, after restoring the `attn_vtr_results.csv` header ("cshape"; see Status).
+    The diff against the published results (backup `work/tmp/results_before_2026-10-27/`; log
+    `work/tmp/reprice_diff_2026-10-27.log`) is only the 512×128 rows' area columns and what follows from them
+    (Status).
+  - **Updated:** `experiment.md` §8 (the note, three tables, the cross bullets), §9.2's 512×128 row, §9.6 item 7
+    (512×128's 2 × 9 pin density), and `CLAUDE.md`'s tile and results lines.
+  - **Gates:** logs in `work/tmp/gates_2026-10-27_tile/`.
+  - Not re-run: `mapping_sensitivity.py` and `stage_analysis.py`, which also call `area.footprint`; their outputs
+    predate this change.
+- 2026-10-27 **No 512×128 re-run; the pages are republished** (you: "lets just reprice the DSE and republish the pages
+  with updated results"). Decisions row added.
+  - **Wording:** "until a re-run" is gone from `experiment.md` §8 and §9.6, `CLAUDE.md` and the page note
+    (`results_page.py` `TILES`). The note now says only that 512×128's builds ran on the 3 × 9 tile.
+  - **`run_all.sh` again:** every CSV, JSON and PNG is byte-identical to the first re-price. The PDFs differ only in
+    their creation date, and the two pages only in the note.
+  - **Published:**
+    - ADP version 24, with the 3 figures that changed (the critical-path figure did not);
+    - EDAP version 5, with its 4 figures. The tool asked for the published figures to be read first; they were the
+      pre-change figures, byte for byte.
 - 2026-10-24 14:45 **The watcher counts the sweep's rows again.** Its reports said "0 / 90 builds complete" since the
   fix: `dse_watch.py` kept only CSV rows whose hash equals the current circuit's, and the fix changed the 54 attention
   hashes while the running driver keeps its old ones. A row now also counts when its run folder exists on disk

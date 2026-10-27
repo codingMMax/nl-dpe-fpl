@@ -3,7 +3,8 @@
 Crossbars are exact: count x the crossbar tile's footprint. The footprint follows the row-parallel rule of
 experiment.md §5.1 (user, 2026-10-22; constants in nl_dpe_tile.json): the height from the pins (R + 7 in, C + 5 out,
 60 per tile row), the width from the logic plus COFFE's local input crossbar, every cell charged as one CLB tile with
-its routing. rule="legacy" is the tile of v2's arch XMLs (a frozen table), which the v2 regression tests keep. CLB and
+its routing. The logic (user, 2026-10-27): the cells, the ACAM with its XOR, R input-buffer bits and C x P
+output-buffer bits, no DAC. rule="legacy" is the tile of v2's arch XMLs (a frozen table), which the v2 regression tests keep. CLB and
 memory come from VTR per row; the memory blocks are also predicted from each module's memory list (the arch XML's
 memory modes). One grid cell = 66,117 MWTA (the routing-aware CLB tile, 2239 um^2); a memory tile is 1 x 2 cells.
 Latency in ns = cycles x 1000 / Fmax.
@@ -28,9 +29,14 @@ _DP_RE = re.compile(r'<mode name="mem_(\d+)x(\d+)_dp">')
 
 
 def logicAreaUm2(R: int, C: int) -> float:
-    """The crossbar block's logic (nl_dpe/area_power.py): the cells, the ACAM with its XOR and two buffers of
-    max(R, C) entries at the platform's per-unit areas, plus the DACs."""
-    return Platform("nl_dpe", rows=R, cols=C, bufferSize=max(R, C)).totalAreaUm2 + C * TILE["dac_um2_per_col"]
+    """The crossbar block's logic (user, 2026-10-27): the cells and the ACAM with its XOR at the platform's per-unit
+    areas, the input buffer (one plane, R bits) and the output buffer (C outputs of P bits), a bit costing the
+    platform's per-entry area over TILE["buffer_bits_per_entry"] (an 8-bit entry); no DAC. Until 2026-10-27:
+    nl_dpe/area_power.py's two buffers of max(R, C) entries and 4 DACs per column."""
+    p = Platform("nl_dpe", rows=R, cols=C, bufferSize=0)               # the cells and the ACAM only
+    bit = {k: p.components[k]["area_um2_per_entry"] / TILE["buffer_bits_per_entry"]
+           for k in ("input_buffer", "output_buffer")}
+    return p.totalAreaUm2 + R * bit["input_buffer"] + C * p.inputBitSlices * bit["output_buffer"]
 
 
 def localCrossbarUm2(R: int) -> float:

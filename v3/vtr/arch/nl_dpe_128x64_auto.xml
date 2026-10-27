@@ -655,7 +655,7 @@
       </sub_tile>
     </tile>
 	<!-- <tile name="wc" area="270000"> -->
-	<tile name="wc" height="3" width="2" area="380279">
+	<tile name="wc" height="3" width="2" area="372511">
       <sub_tile name="wc">
         <equivalent_sites>
           <site pb_type="wc" pin_mapping="direct"/>

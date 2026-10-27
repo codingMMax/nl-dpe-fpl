@@ -222,7 +222,7 @@ $$
 | ranking | **Latency vs area (user, 2026-10-16), replacing the EDAP ranking:** per family, each config's point $(G_A, G_D)$ and the Pareto front (no other config lower on both). Across the families (user, the same day): the point $(G_{ADP}^{FC}, G_{ADP}^{ATT})$, the Pareto front of that plane and circles of equal distance $d = \sqrt{(G_{ADP}^{FC})^2 + (G_{ADP}^{ATT})^2}$ from the origin (`dse/rank.py`, `adp/latency_area.json`). The EDAP view stays beside it (`edap/ranking_*.json`): rank by $G_{EDAP}$; across the families the point $(G_{EDAP}^{FC}, G_{EDAP}^{ATT})$ and its $d$. |
 | reported beside | $G_E$ (beside the fronts, not part of them); the crossbars; the share of the cycles spent streaming the projections (§9). |
 
-### 5.1 The crossbar tile (user, 2026-10-22)
+### 5.1 The crossbar tile (user, 2026-10-22; the buffers and the DAC, 2026-10-27)
 
 Each crossbar gets one data pin per row in and one per column out, so it can load $R$ bits and drain $C$ bits per
 cycle. It also keeps today's 7 control inputs and 5 status outputs. Its tile is sized for those pins and for its area.
@@ -238,8 +238,14 @@ $$
 - **60 pins per tile row:** the CLB's 60 inputs per tile. In the staged XMLs, VPR spreads the pins evenly over the
   tile's sides (`pinlocations pattern="spread"`), with the CLB's Fc (in 0.15, out 0.10, clock 0) and switch blocks at
   every location.
-- **$A_{logic}$:** the formula of `nl_dpe/area_power.py`: the cells, the ACAM with its XOR, two buffers of
-  $\max(R, C)$ entries, and the DACs ($4C$).
+- **$A_{logic}$** (user, 2026-10-27): the cells and the ACAM with its XOR, at the per-unit areas of
+  `nl_dpe/area_power.py`, plus two buffers:
+  - the input buffer holds one plane, $R$ bits;
+  - the output buffer holds the $C$ outputs of $P = 8$ bits.
+
+  A buffer bit costs 0.1729 µm²: `area_power.py`'s 0.0003542 mm² per 256 entries, with an entry of 8 bits (the
+  NL-DPE paper). There is no DAC: it is under 1 % of the area and power (user). Until 2026-10-27, $A_{logic}$ was
+  `area_power.py`'s formula: two buffers of $\max(R, C)$ entries, and the DACs ($4C$).
 - **$A_{xbar}$:** the local input crossbar for $R + 7$ inputs, from COFFE's row-parallel sweep
   (`coffe_flow_22nm/sweep_summary_full.csv`, column `total_um2`; COFFE `ecde3ef`, `-a 1 -d 2 -hi 100`, TensorSlices
   22 nm constants). It is 221.17 / 679.79 / 2,080.09 / 7,269.62 µm² at $R$ = 64 / 128 / 256 / 512, and depends on $R$
@@ -249,23 +255,28 @@ $$
 
 | array | logic + crossbar (µm²) | $H$ | $W$ | cells | used | legacy cells |
 |---|---|---|---|---|---|---|
-| 64×64 (validation only) | 11,521 | 2 | 3 | 6 | 86 % | — |
-| 128×64 | 12,878 | 3 | 2 | 6 | 96 % | 5 |
-| 128×128 | 24,722 | 3 | 4 | 12 | 92 % | 11 |
-| 256×64 | 16,074 | 5 | 2 | 10 | 72 % | 6 |
-| 256×128 | 29,360 | 5 | 3 | 15 | 87 % | 12 |
-| 256×256 | 55,931 | 5 | 5 | 25 | 99.9 % | 24 |
-| 512×64 | 24,855 | 9 | 2 | 18 | 62 % | 8 |
-| 512×128 | 41,025 | 9 | 3 | 27 | 68 % | 15 |
-| 512×256 | 73,363 | 9 | 4 | 36 | 91 % | 30 |
+| 64×64 | 11,424 | 2 | 3 | 6 | 85 % | — |
+| 128×64 | 12,615 | 3 | 2 | 6 | 94 % | 5 |
+| 128×128 | 24,528 | 3 | 4 | 12 | 91 % | 11 |
+| 256×64 | 15,479 | 5 | 2 | 10 | 69 % | 6 |
+| 256×128 | 28,833 | 5 | 3 | 15 | 86 % | 12 |
+| 256×256 | 55,543 | 5 | 5 | 25 | 99.2 % | 24 |
+| 512×64 | 23,596 | 9 | 2 | 18 | 59 % | 8 |
+| 512×128 | 39,834 | 9 | 2 | 18 | 99 % | 15 |
+| 512×256 | 72,310 | 9 | 4 | 36 | 90 % | 30 |
+
+**The 2026-10-27 buffers change one tile.** 512×128 drops from 3 × 9 = 27 cells to 2 × 9 = 18. Its block needed
+2.04 columns of its 9-cell height and now needs 1.98, so 1.2 % more block area would bring the third column back. The
+other eight tiles keep their shape; their block area falls by 0.7–5.1 %. The DSE's 512×128 builds were placed and
+routed on the 3 × 9 tile (§8).
 
 **Why the tall, narrow arrays grow most.**
 - The pins set the height.
-- The area then needs just over a whole number of columns: 1.23 at 512×64, 2.04 at 512×128, 1.44 at 256×64.
+- The area then needs just over a whole number of columns: 1.17 at 512×64 and 1.38 at 256×64.
 - So the last column is mostly empty.
-- At $R = 512$ the local crossbar adds 41 % to the 512×64 logic, because it grows about as $R^2$.
+- At $R = 512$ the local crossbar adds 45 % to the 512×64 logic, because it grows about as $R^2$.
 
-At 512×64, the local crossbar adds 4 of the 10 extra cells, and the empty column adds the other 6.
+At 512×64, the 18-cell tile holds 10.5 cells of block: 7.3 cells of logic and 3.2 of local crossbar.
 
 **Legacy rule** (until 2026-10-22: the tiles of v2's arch XMLs).
 - The tile was the logic alone, rounded to the nearest cell, with no local crossbar. Some tiles were therefore smaller
@@ -344,11 +355,15 @@ builds, kept for its set-up.
 6. **The simulator for sensitivity studies** (your idea, 2026-10-16): the assumptions of §9.6 are fixed in the code
    today, and CLB count and Fmax exist only from VTR. Proposal in LEDGER Needs you 19.
 
-## 8 Results (2026-10-26: the bit-plane RTL, 9 configs)
+## 8 Results (2026-10-26: the bit-plane RTL, 9 configs; re-priced 2026-10-27)
 
 The rows are the bit-plane head and the bit-plane GEMM as the DSE sweep of 2026-10-23 to 26 synthesized them (§6):
 54 attention builds (6 shapes × 9 configs) and 36 FC builds (4 GEMMs × 9 configs) on the row-parallel arch XMLs,
-priced on 2026-10-26 by `dse/run_all.sh`.
+priced on 2026-10-26 by `dse/run_all.sh` and re-priced on 2026-10-27 for the tile logic of §5.1.
+- **512×128 since 2026-10-27:** its tile is 2 × 9 cells (was 3 × 9), but its 10 builds were placed and routed on the
+  3 × 9 tile. Its CLB, memory and crossbar counts and its Fmax come from those runs, with no re-run (user,
+  2026-10-27: "I dont think the VTR results of 512x128 will change much"). Only its tile area is re-priced: −20.0 to
+  −26.5 % on its FC builds and −4.7 to −4.9 % on its attention builds. The other eight configs' rows are unchanged.
 - **Cycles:** the bit-plane models (§4.4), pinned to the RTL by GATE 2 (2026-10-23).
 - **Energy:** the frozen prices, the crossbar port priced per bit (§5).
 - **Area:** VPR's CLB, crossbar-tile and memory-block counts (the largest over the seeds), the tiles of §5.1. VPR
@@ -367,7 +382,7 @@ runs' values.
 | config | $G_A$ | $G_D$ | $G_E$ | $G_{ADP}$ | front |
 |---|---|---|---|---|---|
 | 512×256 | 0.161 | 0.472 | 0.198 | 0.076 | yes |
-| 512×128 | 0.216 | 0.494 | 0.189 | 0.107 | |
+| 512×128 | 0.167 | 0.494 | 0.189 | 0.082 | |
 | 256×256 | 0.240 | 0.513 | 0.291 | 0.123 | |
 | 512×64 | 0.242 | 0.569 | 0.231 | 0.138 | |
 | 256×128 | 0.256 | 0.548 | 0.271 | 0.140 | |
@@ -393,7 +408,7 @@ runs' values.
 | 512×64 | 0.305 | 0.882 | 0.888 | 0.358 | yes |
 | 64×64 | 0.282 | 0.969 | 0.868 | 0.364 | |
 | 256×128 | 0.491 | 0.739 | 0.827 | 0.484 | yes |
-| 512×128 | 0.527 | 0.758 | 0.918 | 0.532 | |
+| 512×128 | 0.501 | 0.758 | 0.918 | 0.506 | |
 | 128×128 | 0.521 | 0.774 | 0.905 | 0.538 | |
 | 512×256 | 0.960 | 0.716 | 0.977 | 0.915 | yes |
 | 256×256 | 1.000 | 0.751 | 0.996 | 1.000 | |
@@ -429,8 +444,8 @@ The point ($G_{ADP}$ in FC, $G_{ADP}$ in attention), ordered by the distance $d$
 | 1 | 512×64 | 0.138 | 0.358 | 0.383 | 0.231 | 0.888 | yes |
 | 2 | 256×64 | 0.191 | 0.339 | 0.390 | 0.312 | 0.800 | yes |
 | 3 | 256×128 | 0.140 | 0.484 | 0.504 | 0.271 | 0.827 | |
-| 4 | 128×64 | 0.392 | 0.332 | 0.514 | 0.541 | 0.761 | yes |
-| 5 | 512×128 | 0.107 | 0.532 | 0.543 | 0.189 | 0.918 | yes |
+| 4 | 512×128 | 0.082 | 0.506 | 0.513 | 0.189 | 0.918 | yes |
+| 5 | 128×64 | 0.392 | 0.332 | 0.514 | 0.541 | 0.761 | yes |
 | 6 | 128×128 | 0.345 | 0.538 | 0.639 | 0.500 | 0.905 | |
 | 7 | 512×256 | 0.076 | 0.915 | 0.919 | 0.198 | 0.977 | yes |
 | 8 | 256×256 | 0.123 | 1.000 | 1.008 | 0.291 | 0.996 | |
@@ -440,8 +455,12 @@ The point ($G_{ADP}$ in FC, $G_{ADP}$ in attention), ordered by the distance $d$
 - **512×64 and 256×64 are the closest to the origin,** 1.6 % apart in $d$: a tie.
   - 512×64 has the lower FC ADP and energy (0.138 and 0.231, against 0.191 and 0.312).
   - 256×64 has the lower attention ADP and energy (0.339 and 0.800, against 0.358 and 0.888).
+- **512×128 and 128×64 tie in fourth place,** 0.001 apart in $d$. The 2026-10-27 tile moved 512×128 from 0.543
+  (fifth) to 0.513; the front's five configs are unchanged.
 - **The EDAP view** (energy included) orders the cross plane 256×64 ($d$ 0.279), 512×64 (0.321), 128×64 (0.331).
   Per family it ranks 512×256 → 512×128 → 512×64 first in FC and 128×64 → 256×64 → 64×64 → 512×64 first in attention.
+  Since 2026-10-27, its FC front ($G_D$ against $G_E \cdot G_A$) is 512×256 and 512×128 (was 512×256 alone), and
+  512×128 ranks sixth in attention, above 128×128.
 
 ### 8.4 Against the earlier runs
 
@@ -508,7 +527,7 @@ its shapes), all in `dse/results/breakdown.json`.
 | 256×128 | 15 | 7.5 | 53 / 47 % | 174 | 8.8 / 88.5 / 2.7 % | 26,233 |
 | 256×256 | 25 | 4 | 48 / 52 % | 175 | 7.2 / 90.8 / 2.0 % | 55,216 |
 | 512×64 | 18 | 8.5 | 79 / 21 % | 176 | 17.1 / 79.6 / 3.3 % | 14,611 |
-| 512×128 | 27 | 4.2 | 64 / 36 % | 173 | 14.6 / 82.8 / 2.5 % | 26,300 |
+| 512×128 | 18 | 4.2 | 54 / 46 % | 173 | 10.2 / 87.1 / 2.7 % | 26,300 |
 | 512×256 | 36 | 2.2 | 68 / 32 % | 174 | 10.7 / 87.2 / 2.1 % | 50,889 |
 
 - **FC area is crossbar tiles plus the adder tree** (tiles 42–79 %).
@@ -616,6 +635,9 @@ their FC scores, and 128×64 through its attention score.
    - The tile's data pins are not swappable (2026-10-23: VPR's post-route pin fix-up aborted with swappable pins).
    - The tile rule gives each tile row a CLB's 60 pins, spread over the tile's edge: 23.6 input pins per edge spot on
      the 2 × 9 tile of 512×64, the most of the 9 tiles, against 15 per CLB side.
+   - Since 2026-10-27, 512×128's tile is 2 × 9 too, with the same 519 input pins (23.6 per spot) and 133 outputs.
+     Its builds were placed on the earlier 3 × 9 tile (21.6 per spot), so a re-run on 2 × 9 would meet this density
+     for the first time. None is planned (user, 2026-10-27).
    - FC-2048x256@512×64 (16 of these tiles) routes on 6 of 20 seeds at channel width 300. VPR stacks 6–7 of its tiles
      in one column, and the overloaded wires lie along that column (`LEDGER.md` Needs you 27 (f)). The likely reason is
      the narrow tile's pin density with fixed pins; that is not proven inside VPR.

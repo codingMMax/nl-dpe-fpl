@@ -9,9 +9,11 @@ unexpected differences), and work/equivalence/ref_2026-10-22/ (the 8 configs, th
 freezeReference.py. GATE 2 pinned the bit-plane RTL (2026-10-23; the models' BASIS rtl-pinned, the only difference
 from ref_2026-10-22: work/equivalence/ref_2026-10-23/). The soft-logic trims of 2026-10-23 (value words on E4 and E8,
 the DIMM drain registers, the accumulator's single buffers) move the attention builds' cycles and the corpora by design;
-GATE 2 pinned them too, and the default reference is work/equivalence/ref_2026-10-23_trim/: from then on the gate
-catches unintended changes. --ref selects any; the rows use the reference's tile rule (its manifest's tile_rule,
-legacy before 2026-10-22).
+GATE 2 pinned them too, and the reference was work/equivalence/ref_2026-10-23_trim/, later ref_2026-10-23_w1/: from
+then on the gate catches unintended changes. The tile's logic of 2026-10-27 (buffers in bits, no DAC; experiment.md
+§5.1) moves the area columns of the 10 rows at 512x128 by design, the only differences from ref_2026-10-23_w1 (every
+report and corpus equal); the default reference is work/equivalence/ref_2026-10-27_tile/. --ref selects any; the rows
+use the reference's tile rule (its manifest's tile_rule, legacy before 2026-10-22).
 
   reports   every FC and attention build of the DSE, timing-only: cycles, every event line, every step (times and
             named events), counts, resources, basis; attention also ctrl.t_s and ctrl.done
@@ -296,10 +298,10 @@ def checkCorpora(ref: Path, new: Path, logDir: Path, jobs: int, say) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--ref", default=str(V3 / "work" / "equivalence" / "ref_2026-10-23_w1"),
+    ap.add_argument("--ref", default=str(V3 / "work" / "equivalence" / "ref_2026-10-27_tile"),
                     help="the frozen reference (work/equivalence/ref = the pre-refactor simulator, git 816807b; "
                          "ref_2026-10-18 = the pre-bit-plane pass; ref_2026-10-22 = the bit-plane models before GATE 2; "
-                         "ref_2026-10-23 = before the trims)")
+                         "ref_2026-10-23 = before the trims; ref_2026-10-23_w1 = before the tile logic of 2026-10-27)")
     ap.add_argument("--only", default="reports,rows,corpus")
     ap.add_argument("--jobs", type=int, default=8)
     a = ap.parse_args()
