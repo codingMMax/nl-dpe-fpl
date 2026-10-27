@@ -19,7 +19,7 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
   - Gates: `config_table --self-test` 301 checks, `results_page --self-test` ALL PASS. Logs
     `work/tmp/gates_2026-10-27_split/`.
   - Republished: ADP version 25 (https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR); the EDAP page is unchanged.
-    Open: the commit, your push.
+    Committed `ef18af9` (21 files). Open: your push, `! git push origin main`.
 - **2026-10-27, the crossbar tile's logic is counted your way, and the DSE is re-priced on it** (your go: "go ahead
   with steps 1-3 and the re-price"). The logic is the cells and the ACAM, plus R input-buffer bits and 8C
   output-buffer bits at 0.1729 µm² per bit (an 8-bit entry), with no DAC (Decisions 2026-10-27).
