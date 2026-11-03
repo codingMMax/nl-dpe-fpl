@@ -1,12 +1,12 @@
 # memory.md — durable repo facts (read as background; the repo wins on conflict)
 
 ## Next work
-- 2026-11-03 **The DSE stage is closed** (user: "we are moving to next stage"). Every gate passes, and `run_all.sh` rewrites the tracked results byte for byte (`v3/work/tmp/gates_2026-11-03/`). The commit plan is LEDGER Needs you 30, on the user's go:
-  - commit 1, the DSE work since `b0ba4ca`;
-  - commit 2, the user's simulator-v2 work in progress and the draft `docs/simulator_v2.md`;
-  - the user's push (GitHub `main` = `5a4d4a8`, 6 commits behind);
-  - the EDAP page's republish: two stale text lines, no number;
-  - `cleanup_bitplane.sh --go` run by the user 2026-11-03: 16 retired files git-removed (staged; gates green after, `lint_rtl` now 7 VTR twins). Before the run its list dropped `ip/xbar/tb/gen_cases.py` and `ip/gemm/tb/gen_gemm_cases.py`: `simulator/tests/corpus.py` regenerates F2's v2 corpora with them. Pitfall: before retiring a copied harness file, grep `simulator/tests/` for it.
+- 2026-11-03 **The DSE stage is closed and committed** (user: "we are moving to next stage", then "commit and push please"). Every gate passes, and `run_all.sh` rewrites the tracked results byte for byte (`v3/work/tmp/gates_2026-11-03/`). LEDGER Needs you 30:
+  - `38d7aa7`, the DSE work since `b0ba4ca` (70 files);
+  - `e971c1c`, the user's simulator-v2 work in progress and the draft `docs/simulator_v2.md` (9 files);
+  - open: the user's push (GitHub `main` = `5a4d4a8`; local main 9 ahead with the record commit);
+  - open: the EDAP page's republish (two stale text lines, no number);
+  - `cleanup_bitplane.sh --go` run by the user 2026-11-03: 16 retired files git-removed (in `38d7aa7`; gates green after, `lint_rtl` now 7 VTR twins). Before the run its list dropped `ip/xbar/tb/gen_cases.py` and `ip/gemm/tb/gen_gemm_cases.py`: `simulator/tests/corpus.py` regenerates F2's v2 corpora with them. Pitfall: before retiring a copied harness file, grep `simulator/tests/` for it.
   - The strays `arch.info` and `rtl_flow/CLAUDE.md` stay out of git.
 - 2026-11-02 **The results layout (user):**
   - `v3/dse/results/new/` holds only the live tables `{fc,attn}_{vtr,priced}_results_new.csv`;

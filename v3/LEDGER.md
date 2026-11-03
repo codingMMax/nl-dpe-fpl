@@ -5,9 +5,11 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
 
 ## Status
 
-- **2026-11-03, the DSE stage closes: the work since `b0ba4ca` is checked; not committed** (you: "we are moving to
-  next stage"). Open: the commit and your push (Needs you 30). Your `cleanup_bitplane.sh --go` is done (16 retired
-  files; 30 (f)).
+- **2026-11-03, the DSE stage closes: the work since `b0ba4ca` is checked and committed** (you: "we are moving to
+  next stage", then "commit and push please"). Committed `38d7aa7` (the DSE work, 70 files) and `e971c1c` (your
+  simulator-v2 work and the draft `docs/simulator_v2.md`, 9 files). Open: your push, `! git push origin main`
+  (the agent's `git push` is denied), and the EDAP republish (Needs you 30 (e)). Your `cleanup_bitplane.sh --go`
+  is done (16 retired files; 30 (f)).
   - **Since the last commit:**
     - 2026-10-27 (late): the resource tables;
     - 2026-10-28: the crossbar tile step by step and the cross-family score $g$ (ADP page version 30);
@@ -23,10 +25,12 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
   - **Pages:** ADP (version 30) and the workload page (version 4) match the local files. The EDAP page (version 5,
     2026-10-27) is behind in two text lines and no number: its data line names the removed `results/*_priced_results.csv`,
     and its lede gives 512×128's tile change in the older words.
-  - **Your simulator-v2 work since 2026-10-28 is uncommitted:** `kernel.py`, `schedule.py` and `testSchedule.py` are
-    new; `core.py`, `gemm.py`, `testCore.py` and the two JSONs are edited. `testSchedule` passes (ALL PASS);
-    `testCore` passes 6 of 7. The failure is `testProgram`, on the int32 weights, unchanged since 2026-10-26.
-  - **GitHub `main` is `5a4d4a8`**, 6 local commits behind (`a4cca72` … `b0ba4ca`).
+  - **Your simulator-v2 work since 2026-10-28, committed in `e971c1c`:** `kernel.py`, `schedule.py` and
+    `testSchedule.py` are new; `core.py`, `gemm.py`, `testCore.py` and the two JSONs are edited. `testSchedule`
+    passes (ALL PASS); `testCore` passes 6 of 7. The failure is `testProgram`, on the int32 weights, unchanged since
+    2026-10-26.
+  - **GitHub `main` is `5a4d4a8`.** Local `main` is 9 commits ahead: `a4cca72` … `b0ba4ca`, then `38d7aa7`,
+    `e971c1c` and the commit recording them.
 - **2026-10-27 (evening), the results page's breakdowns are redrawn your way** (Decisions 2026-10-27, the
   breakdowns; `experiment.md` §5): the area, energy and latency bars are the config's $G$ over the lowest config's
   (lowest = 1), split by part; every share is the geometric mean over the family's shapes, scaled to 100 %, FC
@@ -616,8 +620,10 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
     - the timing form (analytical, a tile-level pipeline, or transaction/event-based);
     - the first operators and workloads beyond today's head and FC;
     - who writes what.
-30. **The close of the DSE stage (2026-11-03): commit, push, one republish.** Each step waits for your go.
-    - (a) **Commit 1, the DSE work** of 2026-10-27 (late) to 2026-11-03:
+30. **The close of the DSE stage (2026-11-03): commit, push, one republish.** Each step waits for your go. (a) and
+    (b) are done (your "commit and push please"); (c) and (f) are done; (d) and (e) are open.
+    - (a) **Commit 1, the DSE work** of 2026-10-27 (late) to 2026-11-03 (done: `38d7aa7`, 70 files; the four tables
+      went in as renames to `results/new/`):
       - the docs: `CLAUDE.md`, `memory.md`, LEDGER, `PLAN.md`, `README.md`, `experiment.md`, `dse/README.md`;
       - `dse/*.py`, `run_all.sh`, `results/` (with the staged deletions), `simulator/README.md`,
         `simulator/platform/rows.py`, `simulator/tests/ref/README.md`;
@@ -626,9 +632,10 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
       - the 16 deletions of (f), once you run its `--go` (`git rm` stages them).
     - (b) **Commit 2, your simulator-v2 work in progress:** `simulator-v2/` and the draft `docs/simulator_v2.md` of
       2026-10-27. The LEDGER cites that draft (Decisions 2026-10-28, 29), so committing it keeps the reference live.
+      Done: `e971c1c`, 9 files.
     - (c) **Left out**, as on 2026-10-27: the strays `arch.info` (a VPR leftover, 140 KB; `! rm arch.info` removes it)
       and `rtl_flow/CLAUDE.md`.
-    - (d) **Your push:** `! git push origin main`.
+    - (d) **Your push:** `! git push origin main` (origin/main `5a4d4a8`; main 9 commits ahead).
     - (e) **Republish the EDAP page** (version 5 → 6), the two text lines of Status 2026-11-03.
     - (f) **Done 2026-11-03 (your `bash v3/tools/cleanup_bitplane.sh --go`):** the 16 files are git-removed and
       staged, which makes 20 staged deletions with the four old-path tables. The gates after it all exit 0:
@@ -2534,7 +2541,11 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
     F2 still runs, the v2 case generators of the crossbar and the GEMM (`simulator/tests/corpus.py` regenerates
     `work/corpus/{dpe,dpe_p29,gemm,gemm_p29}` with them). Removed from the list: 18 → 16 files. The 16 are proven
     unneeded in a copy of `v3/` without them, and the comments that called the generators retired are corrected
-    (Needs you 30 (f)).
+    (Needs you 30 (f)). You ran `--go`; the gates after it all exit 0 (`work/tmp/gates_2026-11-03/after_go/`).
+  - On your "commit and push please": committed `38d7aa7` (the DSE work: 70 files, the 16 deletions and the four
+    tables' renames into `results/new/` included) and `e971c1c` (your simulator-v2 work and the draft
+    `docs/simulator_v2.md`, 9 files); then this record. Left out: `arch.info`, `rtl_flow/CLAUDE.md`. The push is
+    yours: the agent's `git push` is denied (`! git push origin main`).
 - 2026-10-24 14:45 **The watcher counts the sweep's rows again.** Its reports said "0 / 90 builds complete" since the
   fix: `dse_watch.py` kept only CSV rows whose hash equals the current circuit's, and the fix changed the 54 attention
   hashes while the running driver keeps its old ones. A row now also counts when its run folder exists on disk
