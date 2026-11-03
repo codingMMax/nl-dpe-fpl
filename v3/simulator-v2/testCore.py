@@ -13,7 +13,9 @@ conversions, where v3 keeps one conversion; user 2026-10-20), except the buffers
 holds one plane (R bits), the output buffer the C outputs of P bits, each bit at 1/8 of v3's per-entry area (an entry
 is 8 bits, the NL-DPE paper), where v3 keeps buffer_size entries per buffer; the buffers' energy stays per byte. The
 units, areas and per-event energies equal the rules written out here; one pass's energy (CorePass.pass_energy_pj)
-equals v3's prices.passEnergyPj for rows used from 1 to R, and three passes by hand; the crossbar tile (tile_shape: the
+equals v3's prices.passEnergyPj for rows used from 1 to R plus the port traffic (2026-10-30: v3's on NL-DPE; whole
+16-bit words at the same price per bit on Azure-Lily), the port words are the load and drain cycles, and three passes
+by hand; the crossbar tile (tile_shape: the
 larger pin side sets the height, the logic plus COFFE's local crossbar the width, no DAC) on the 9 DSE configs by hand,
 at the 60-pin and whole-column boundaries and with C > R, its errors (no footprint, R outside COFFE's table), and
 getters that change no state; program(): identity on square, wide and tall arrays, full and edge tiles zero-padded
@@ -137,24 +139,54 @@ def testRules() -> int:
 
 def testPassEnergy() -> int:
     """One pass equals v3's prices.passEnergyPj (the same counting rule) on both platforms, every geometry and rows used
-    from 1 to R; three passes by hand: NL-DPE 256 x 256 with 256 rows, Azure-Lily 512 x 128 with 512 rows, and NL-DPE
-    1024 x 64 with 64 rows (a conversion pass on a tall array: the input side follows the rows, the rest is the whole
-    array); the total is the sum of the parts."""
+    from 1 to R, plus the port traffic: on NL-DPE v3's prices.passTrafficEnergyPj (P planes of the rows in use in, P
+    planes of every column out); on Azure-Lily's 16-bit port whole words at the same price per bit (2.5x below v3's
+    one block-RAM access per word, by design: user, 2026-10-30), at least one word in. The port words are the load
+    and drain cycles: NL-DPE 8 and 8 (interval 10) at any rows used; Azure-Lily 512 x 128 1 / 3 / 3 / 32 / 256 words in
+    at 1 / 5 / 6 / 64 / 512 rows, 64 out. Three passes by hand: NL-DPE 256 x 256 with 256 rows, Azure-Lily 512 x 128
+    with 512 rows, and NL-DPE 1024 x 64 with 64 rows (a conversion pass on a tall array: the input side follows the
+    rows, the rest is the whole array); the total is the sum of the parts; a platform without a port entry has a
+    row-parallel port and no traffic energy."""
     n = 0
     for name, path in CONFIGS.items():
         for g in GEOMETRIES:
             R, C = g or (None, None)
             c, p = core.Core(str(path), rows=R, cols=C), Platform(str(V3_CONFIGS[name]), rows=R, cols=C)
+            P = c.input_bit_slices
             for rows in sorted(r for r in {1, 5, 6, 64, c.rows // 2, c.rows} if 1 <= r <= c.rows):
-                mine, ref = core.CorePass(c, rows).pass_energy_pj, prices.passEnergyPj(p, rows)
-                assert mine.keys() == ref.keys(), (name, g, rows, mine.keys())
-                assert all(math.isclose(mine[k], ref[k], rel_tol=1e-12) for k in ref), (name, g, rows)
+                xbar = core.CorePass(c, rows)
+                mine, ref = xbar.pass_energy_pj, prices.passEnergyPj(p, rows)
+                parts = {k: v for k, v in mine.items() if k not in ("port", "total")}
+                assert parts.keys() == {k for k in ref if k != "total"}, (name, g, rows, mine.keys())
+                assert all(math.isclose(parts[k], ref[k], rel_tol=1e-12) for k in parts), (name, g, rows)
+                if name == "nl_dpe":                                   # row-parallel: P planes each way
+                    words, port = (P, P), prices.passTrafficEnergyPj(p, rows)
+                else:                                                  # 16-bit words of the rows in use, every column
+                    words = (math.ceil(rows * P / 16), math.ceil(c.cols * P / 16))
+                    port = (words[0] + words[1]) * 16 * 0.0012375
+                assert xbar.port_words == words and words[0] >= 1, (name, g, rows, xbar.port_words)
+                assert (xbar.pass_cycles["load"], xbar.pass_cycles["drain"]) == words, (name, g, rows)
+                assert math.isclose(mine["port"], port, rel_tol=1e-12), (name, g, rows, mine["port"], port)
+                assert math.isclose(mine["total"], sum(v for k, v in mine.items() if k != "total"), rel_tol=1e-12)
                 n += 1
-    for name, R, C, rows, total in (("nl_dpe", 256, 256, 256, 60.571), ("azure_lily", 512, 128, 512, 2405.2704),
-                                    ("nl_dpe", 1024, 64, 64, 23.00275)):
+    nl = core.Core(str(CONFIGS["nl_dpe"]))                                 # 256 x 256
+    for rows in (1, nl.rows):
+        cyc = core.CorePass(nl, rows).pass_cycles
+        assert (cyc["load"], cyc["drain"], cyc["interval"]) == (8, 8, 10), (rows, cyc)
+    al = core.Core(str(CONFIGS["azure_lily"]))                             # 512 x 128
+    for rows, words_in in ((1, 1), (5, 3), (6, 3), (64, 32), (512, 256)):
+        assert core.CorePass(al, rows).port_words == (words_in, 64), (rows, core.CorePass(al, rows).port_words)
+    for name, R, C, rows, port, total in (("nl_dpe", 256, 256, 256, 5.0688, 65.6398),
+                                          ("azure_lily", 512, 128, 512, 6.336, 2411.6064),
+                                          ("nl_dpe", 1024, 64, 64, 1.2672, 24.26995)):
         e = core.CorePass(core.Core(str(CONFIGS[name]), rows=R, cols=C), rows).pass_energy_pj
+        assert math.isclose(e["port"], port, rel_tol=1e-12), (name, R, C, e["port"])
         assert math.isclose(e["total"], total, rel_tol=1e-12), (name, R, C, e["total"])
         assert math.isclose(e["total"], sum(v for k, v in e.items() if k != "total"), rel_tol=1e-12), (name, R, C)
+    data = json.loads(CONFIGS["nl_dpe"].read_text(encoding="utf-8"))
+    del data["compute_tile"]["port"]
+    bare = core.CorePass(core.Core(data, rows=64, cols=64), 64)
+    assert bare.port_words == (8, 8) and bare.pass_energy_pj["port"] == 0.0, (bare.port_words, bare.pass_energy_pj)
     return n
 
 
@@ -284,7 +316,9 @@ def main() -> int:
     print(f"  rules     PASS  ({n} pairs: units, areas, per-event energies by hand; ADCs rounded up at C = 1 and 17; "
           "buffer bits at 512 x 128)")
     n = testPassEnergy()
-    print(f"  pass      PASS  ({n} passes equal v3's prices.passEnergyPj; 60.571, 2405.2704, 23.00275 pJ by hand)")
+    print(f"  pass      PASS  ({n} passes equal v3's prices.passEnergyPj plus the port traffic (v3's on NL-DPE, 16-bit "
+          "words on Azure-Lily); port words = load and drain cycles; 65.6398, 2411.6064, 24.26995 pJ by hand; no port "
+          "entry, no traffic)")
     n = testTile()
     print(f"  tile      PASS  ({n} checks: the 9 DSE tiles by hand and equal to v3's, block areas too; 60-pin and "
           "whole-column boundaries; C > R; stateless getters; no tile without a footprint or outside COFFE)")

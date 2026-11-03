@@ -64,8 +64,9 @@ class Core:
         self.cols = parseTile("cols", cols, tile)
         self.input_bit_slices = tile["input_bit_slices"]
         
-        self.load_bandwidth = self.rows
-        self.drain_bandwdith = self.cols
+        port = tile.get("port", {})
+        self.port_width_bits = port.get("port_width_bits")  # None: row-parallel, R bits in and C bits out per cycle
+        self.port_pj_per_bit = port.get("energy_pj_per_bit", 0.0)
         
         self.output_stage = "acam" if "acam" in tile else "adc"
         self.modes = tuple(tile[self.output_stage]["modes"])
@@ -165,14 +166,20 @@ class CorePass:
             self.used_rows = used_rows
 
     @property
+    def port_words(self) -> tuple[int, int]:
+        """words in and out per pass, one per cycle: P planes each way on the row-parallel port; on a fixed-width port
+        whole W-bit words of the rows in use and of every column (at least 1)"""
+        P, W = self.core.input_bit_slices, self.core.port_width_bits
+        if W is None:
+            return P, P
+        return math.ceil(self.used_rows * P / W), math.ceil(self.core.cols * P / W)
+
+    @property
     def pass_cycles(self) -> dict[str: float]:
         """
         return the cycles take for one pass
         """
-        load_cycles = math.ceil(self.core.rows * self.core.input_bit_slices
-                                    / self.core.load_bandwidth)
-        drain_cycles = math.ceil(self.core.cols * self.core.input_bit_slices /
-                                      self.core.drain_bandwdith)
+        load_cycles, drain_cycles = self.port_words
         fire_cycles = math.ceil(self.core.input_bit_slices)
 
         # fire_cycles = self.core.input_bit_slices
@@ -203,6 +210,10 @@ class CorePass:
                   "pass": 1}                                        # ACAM
         energy = {name: events[COMPONENTS[name][3]] * pj for name,
                   pj in self.core.component_energy_pj.items()}
+        words_in, words_out = self.port_words                       # the port traffic: bits moved, priced per bit
+        P, W = self.core.input_bit_slices, self.core.port_width_bits
+        bits = (self.used_rows + self.core.cols) * P if W is None else (words_in + words_out) * W
+        energy["port"] = bits * self.core.port_pj_per_bit
         energy["total"] = sum(energy.values())
         return energy
     
