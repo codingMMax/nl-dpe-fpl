@@ -13,8 +13,8 @@ Checks (every failure is listed; the exit status is 1 if there is one):
   1  one pass at the boundaries: prices.py equals the formula for rows used 1, 2, 5, 6, R/2, R-1, R on all the configs;
      the cells, the ACAM and the output side do not move with the rows used; 0 and R+1 rows are rejected; an empty
      ledger costs nothing; a ledger with two keys costs the sum of its keys
-  2  every row of results/fc_priced_results.csv and results/attn_priced_results.csv: the simulator's ledger for the row's
-     workload, priced by the formula, equals the row's energy terms (the attention terms are stored to 0.01 pJ, the FC
+  2  every row of results/new/fc_priced_results_new.csv and results/new/attn_priced_results_new.csv: the simulator's
+     ledger for the row's workload, priced by the formula, equals the row's energy terms (the attention terms are stored to 0.01 pJ, the FC
      terms exactly) and its pass count; an attention row's role columns equal the formula per role
   3  how far the rule moved the rows: the same ledger priced with every pass reading all R rows
 Usage: python3 v3/dse/check_energy.py [--prices-only]

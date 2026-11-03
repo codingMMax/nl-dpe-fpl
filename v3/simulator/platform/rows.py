@@ -1,8 +1,8 @@
 """rows.py — a run priced into a DSE row (docs/experiment.md §5): cycles from the run, energy from the Report's counts
 x the platform's prices, area from the crossbar count and the row's VTR metrics.
 
-The column names are the DSE's (dse/results/fc_priced_results.csv, dse/results/attn_priced_results.csv; the energy
-terms e_*_pj are the same in both): they are the data format of the results, not Python names.
+The column names are the DSE's (dse/results/new/fc_priced_results_new.csv, dse/results/new/attn_priced_results_new.csv;
+the energy terms e_*_pj are the same in both): they are the data format of the results, not Python names.
 """
 from __future__ import annotations
 

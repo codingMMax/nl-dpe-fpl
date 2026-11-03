@@ -5,7 +5,7 @@ N_E = 2d mapping and describes the 2026-10-16 run; not part of run_all.sh. Port 
 who do not need the model (the stage page): the head as stages with their work and their crossbar counts, what one
 crossbar delivers and costs, the cost of every stage on the 12 arrays (the simulator's critical path, energy and area:
 results/stages/stages_costs.png), why the mapping knobs cannot reverse the ranking (results/mapping_optimum.json), and
-the contrast with FC (results/fc_priced_results.csv). Every number is read from those files.
+the contrast with FC (results/new/fc_priced_results_new.csv). Every number is read from those files.
 Reads dse/results/stages/stages.json; writes dse/results/stages/brief.html (published with stages_costs.png).
 Usage: python3 v3/dse/stages_brief.py
 """
@@ -18,6 +18,7 @@ from pathlib import Path
 
 V3 = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(V3))
+from dse import data  # noqa: E402
 from dse.results_page import CSS, SCRIPT  # noqa: E402
 from dse.space import CONFIGS  # noqa: E402
 from dse.dataflow import CSS as FLOW_CSS, section as flow_section  # noqa: E402
@@ -231,7 +232,7 @@ def choices_paragraph(res: dict, small: str) -> str:
 
 
 def fc_paragraph() -> str:
-    rows = {r["config"]: r for r in csv.DictReader((RESULTS / "fc_priced_results.csv").open())
+    rows = {r["config"]: r for r in csv.DictReader(data.tablePath("fc_priced", "new", data.HOME).open())
             if (r["K"], r["N"]) == FC_CASE}
     s, l = rows[SMALL], rows[LARGE]
     K, N = FC_CASE
@@ -342,7 +343,7 @@ table.ranks th:nth-child(n+2) {{ text-align: left; }}
 </section>
 
 <div class="notes muted">
-  <p>Data <code>v3/dse/results/stages/stages.json</code> (<code>dse/stage_analysis.py</code>), <code>mapping_optimum.json</code> (<code>dse/mapping_sensitivity.py --optimize</code>), <code>fc_priced_results.csv</code>; figure <code>dse/plot_stages.py</code>; page <code>dse/stages_brief.py</code>. The full model with every equation is the stage-analysis page; the write-up is <code>v3/docs/attention_stages.md</code>.</p>
+  <p>Data <code>v3/dse/results/stages/stages.json</code> (<code>dse/stage_analysis.py</code>), <code>mapping_optimum.json</code> (<code>dse/mapping_sensitivity.py --optimize</code>), <code>new/fc_priced_results_new.csv</code>; figure <code>dse/plot_stages.py</code>; page <code>dse/stages_brief.py</code>. The full model with every equation is the stage-analysis page; the write-up is <code>v3/docs/attention_stages.md</code>.</p>
 </div>
 </div>
 <script>{SCRIPT}</script>

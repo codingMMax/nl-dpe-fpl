@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""vtr_dse.py — VTR of the DSE builds (docs/experiment.md §6 step 3, its launch plan) -> dse/results/attn_vtr_results.csv
-and dse/results/fc_vtr_results.csv, regenerated in place (user, 2026-10-23: one set of result files; the tables hold this
-run's builds, each line replaced as its build completes; the previous run's lines leave the table at the first write).
+"""vtr_dse.py — VTR of the DSE builds (docs/experiment.md §6 step 3, its launch plan) -> the new VTR tables
+dse/results/new/attn_vtr_results_new.csv and dse/results/new/fc_vtr_results_new.csv (dse/data.py tablePath; the layout of
+2026-11-02), regenerated in place (user, 2026-10-23: one set of result files; the tables hold this run's builds, each
+line replaced as its build completes; the previous run's lines leave the table at the first write). The old design's
+tables in dse/results/old/ are frozen: this driver never writes them.
 
 An attention build is one head (`att_head`) at the fixed mapping (the `head_params` defaults, experiment.md §4.2) for one
 shape (§3.2) on one crossbar config: 6 shapes x 9 configs = 54 builds (48 on the 8 configs of 2026-10-22; 72 on the 12
@@ -69,6 +71,7 @@ V3 = HERE.parent
 sys.path.insert(0, str(V3))
 sys.path.insert(0, str(V3 / "vtr"))          # run_vtr.py and smoke.py: the generic VTR flow
 import smoke  # noqa: E402
+from dse import data  # noqa: E402
 from dse.space import CONFIGS, FC_SHAPES, SHAPES  # noqa: E402
 from run_vtr import build_vtr_command, find_vpr_log, parse_metrics, parse_resources  # noqa: E402
 from simulator.platform import area  # noqa: E402
@@ -76,8 +79,8 @@ from simulator.models.attentionHead import attentionHead, headParams  # noqa: E4
 from simulator.models.fc import extent, fc  # noqa: E402
 
 OUT = V3 / "work" / "vtr" / "dse"
-CSV_PATH = V3 / "dse" / "results" / "attn_vtr_results.csv"     # regenerated in place (user, 2026-10-23)
-FC_CSV_PATH = V3 / "dse" / "results" / "fc_vtr_results.csv"      # the same; v2's FC rows are simulator/tests/ref/vtr_results.csv
+CSV_PATH = data.tablePath("attn_vtr", "new", data.HOME)    # regenerated in place (user, 2026-10-23)
+FC_CSV_PATH = data.tablePath("fc_vtr", "new", data.HOME)   # the same; the old FC rows: results/old/fc_vtr_results_old.csv
 RUN_LOG = V3 / "work" / "dse" / "vtr_dse.log"
 SEEDS = (11, 13, 17)
 # Builds whose Fmax counts picked seeds instead of every seed that routed: name -> (the seeds, the rule) (LEDGER

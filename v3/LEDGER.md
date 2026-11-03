@@ -5,6 +5,28 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
 
 ## Status
 
+- **2026-11-03, the DSE stage closes: the work since `b0ba4ca` is checked; not committed** (you: "we are moving to
+  next stage"). Open: the commit and your push (Needs you 30). Your `cleanup_bitplane.sh --go` is done (16 retired
+  files; 30 (f)).
+  - **Since the last commit:**
+    - 2026-10-27 (late): the resource tables;
+    - 2026-10-28: the crossbar tile step by step and the cross-family score $g$ (ADP page version 30);
+    - 2026-11-02: `fc_breakdown.py`; the results layout (`results/new/`, `results/old/`, derived outputs in
+      `results/`; your cleanup run git-removed the four old-path tables);
+    - 2026-11-02: the page "DSE workload analysis" (`workload_page.py`, `attn_phases.py`; version 4, public,
+      https://claude.ai/artifact/Q44RjAhPfJCBfpFKCSmQ4y).
+  - **Gates on today's tree, all exit 0** (logs `work/tmp/gates_2026-11-03/`):
+    - tools: copies 26/26, check_twins, lint_rtl, check_head_params, `f2_check`; `checkEquivalence` ALL EQUAL;
+    - self-tests: `data` (and `--check-old` 5/5), `attn_phases` (28, plus `--check` on both designs), `workload_page`
+      (96), `fc_breakdown` (68), `results_page`, `breakdown` (66), `rank` (26), `vtr_dse`;
+    - `run_all.sh` rewrites every tracked result byte for byte (images aside).
+  - **Pages:** ADP (version 30) and the workload page (version 4) match the local files. The EDAP page (version 5,
+    2026-10-27) is behind in two text lines and no number: its data line names the removed `results/*_priced_results.csv`,
+    and its lede gives 512×128's tile change in the older words.
+  - **Your simulator-v2 work since 2026-10-28 is uncommitted:** `kernel.py`, `schedule.py` and `testSchedule.py` are
+    new; `core.py`, `gemm.py`, `testCore.py` and the two JSONs are edited. `testSchedule` passes (ALL PASS);
+    `testCore` passes 6 of 7. The failure is `testProgram`, on the int32 weights, unchanged since 2026-10-26.
+  - **GitHub `main` is `5a4d4a8`**, 6 local commits behind (`a4cca72` … `b0ba4ca`).
 - **2026-10-27 (evening), the results page's breakdowns are redrawn your way** (Decisions 2026-10-27, the
   breakdowns; `experiment.md` §5): the area, energy and latency bars are the config's $G$ over the lowest config's
   (lowest = 1), split by part; every share is the geometric mean over the family's shapes, scaled to 100 %, FC
@@ -20,6 +42,17 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
     `work/tmp/gates_2026-10-27_split/`.
   - Republished: ADP version 25 (https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR); the EDAP page is unchanged.
     Committed `ef18af9` (21 files). Open: your push, `! git push origin main`.
+  - **Later: the resource tables** (Decisions, the breakdowns row, item 4): below the FC and attention figures, each
+    config's geometric mean over the workloads of VPR's CLBs, DPEs (crossbars) and BRAMs.
+    `breakdown.py` gains `resources` and a self-test (66 checks: `summarize` and `geoCount` on adversarial inputs,
+    the resources recomputed from the rows). ADP version 26; version 27 drops the tile-cells column (you: "I just
+    need the resource count"). Not committed.
+  - **Your question, is the critical path misleading?** It is exact for what it measures (the waits that set `done`),
+    but not a latency breakdown: the stages overlap, so their busy time is 2.4–3.8× T in total. Measured per stage
+    (busy = the union of its steps, the lanes of `stage_analysis.simulate`; `work/tmp/stage_busy_2026-10-27.log`):
+    ViT-B/16 at 128×64 has QKᵀ busy 97 % of T, softmax 88 %, PV 83 %, the accumulator 89 %, while the path gives
+    them 94 / 1 / 0 / 2 %. The busy view and the time diagram need `stage_analysis.py` ported to the bit-plane
+    model (frozen since 2026-10-23); proposed, not started.
 - **2026-10-27, the crossbar tile's logic is counted your way, and the DSE is re-priced on it** (your go: "go ahead
   with steps 1-3 and the re-price"). The logic is the cells and the ACAM, plus R input-buffer bits and 8C
   output-buffer bits at 0.1729 µm² per bit (an 8-bit entry), with no DAC (Decisions 2026-10-27).
@@ -281,7 +314,11 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
 | 2026-10-27 | **The crossbar's buffers are counted in bits:** the input buffer holds one plane ($R$ bits), the output buffer the $C$ outputs of $P$ bits. One entry of `area_power.py`'s buffers (0.0003542 mm² per 256 entries) is 8 bits, so a bit costs 0.1729 µm². This replaces two buffers of $\max(R, C)$ entries. One tile changes: 512×128, from 3 × 9 to 2 × 9 (`experiment.md` §5.1). | user ("it is 8 bit output and 1 bit input"; "one entry is 8 bits. I just checked the NL-DPE paper") |
 | 2026-10-27 | **The tile change is re-priced on the published VTR results,** an exception to "no interim re-pricing" (2026-10-23). The 512×128 builds keep the CLB, memory, crossbar count and Fmax measured on the 3 × 9 tile, flagged as such, until a re-run on the 2 × 9 tile (your go). The other eight configs keep their tile shape, so only their tile-area attribute changes. | user ("go ahead with steps 1-3 and the re-price") |
 | 2026-10-27 | **No VTR re-run for 512×128:** the re-priced results are the DSE's results. Its 10 builds keep the counts and Fmax of their 3 × 9-tile runs, priced with the 2 × 9 tile. 512×64 stays hard to route (FC-2048x256@512×64 routes on 6 of 20 seeds). Supersedes "until a re-run" in the row above. | user ("I dont think the VTR results of 512x128 will change much. and the 512x64 will remain hard to route. so lets just reprice the DSE and republish the pages with updated results") |
-| 2026-10-27 | **The breakdowns on the results page** (`experiment.md` §5, "breakdowns"): (1) the area, energy and latency bars are normalized to the lowest config (the $G$ ratio, lowest = 1), not to 100 % each, so a bar shows both its parts and its size against the other configs; (2) every part's share is the geometric mean over the family's workloads, scaled to 100 %, for FC as for attention (supersedes the 2026-10-17 row: FC's share of the summed total); a part that is 0 on a workload has a geometric mean of 0, and the split records where it is absent and its geometric mean where present; (3) the critical path is shown at four stages, GEMM, $QK^T$, softmax and PV, with the controller's start folded into GEMM and the o-carry accumulator into the softmax (its IP's second module, 2026-10-14), instead of by kind of wait and by module. | user ("normalize the lowest rather than all to 100%"; "always use geomean"; "we just need the granularity of GEMM, QK^T, softmax, PV. these 4 stages") |
+| 2026-10-27 | **The breakdowns on the results page** (`experiment.md` §5, "breakdowns"): (1) the area, energy and latency bars are normalized to the lowest config (the $G$ ratio, lowest = 1), not to 100 % each, so a bar shows both its parts and its size against the other configs; (2) every part's share is the geometric mean over the family's workloads, scaled to 100 %, for FC as for attention (supersedes the 2026-10-17 row: FC's share of the summed total); a part that is 0 on a workload has a geometric mean of 0, and the split records where it is absent and its geometric mean where present; (3) the critical path is shown at four stages, GEMM, $QK^T$, softmax and PV, with the controller's start folded into GEMM and the o-carry accumulator into the softmax (its IP's second module, 2026-10-14), instead of by kind of wait and by module; (4, the same evening) below each family's figure, a table of each config's resource counts: the geometric mean over the family's workloads of VPR's CLBs, crossbars (DPEs) and memory blocks (BRAMs), the counts only (user: "I just need the resource count"). | user ("normalize the lowest rather than all to 100%"; "always use geomean"; "we just need the granularity of GEMM, QK^T, softmax, PV. these 4 stages"; "please print out the geomean of resource usage: CLB, DPE, BRAMs of every config across evaluated workloads. Separate them in both FC and attention") |
+| 2026-10-28 | **simulator-v2's goal is generality, not RTL exactness.** It must extend to larger workloads and other operator types and be easy to use; a 10–15 % cycle difference against the RTL is acceptable. Analytical calculation and transaction- or event-based simulation are both acceptable; the form is not decided yet. v3/simulator keeps its own rules (2026-10-14). Supersedes the "$T$ exact against v3" premise of the 2026-10-27 draft `docs/simulator_v2.md`. | user ("current simulator is seems like overfitting to the RTL and does not have generalized form to other lager workloads and other type of operators ... I am ok with 10-15% cycle differences compare to RTL, but the simulator should be as extensible as possible, and easy to use") |
+| 2026-11-02 | **The result tables name their design, old or new, in the folder and in the file name.** `dse/results/new/{attn,fc}_{vtr,priced}_results_new.csv` are the live tables, the only ones the pipeline reads and writes (`vtr_dse.py`, `run_all.sh`). `dse/results/old/{attn,fc}_{vtr,priced}_results_old.csv` and `critical_path_old.json` are the old design's (the 40-bit port), verbatim copies of git `5287081` / `958ce53` that nothing writes (`data.py --check-old` compares them with git). `dse/data.py` `tablePath(table, design)` is the one place that knows the layout. The derived outputs (rankings, breakdown, critical path, figures, pages) stay in `results/`. The 2026-10-23 row (one set of result files) holds for the live tables. | user ("we should have a good wrapper separate these results. and name them explicitly old and new. especially the csv files"; the layout: old/ + new/, the CSVs) |
+| 2026-11-02 | **The workload page's final results rank by $\sqrt{ADP^{FC}\, ADP^{ATT}}$, unnormalized.** Per family $ADP$ = the geometric mean of $A \cdot D$ over its workloads (mm²·µs), each design's configs ranked ascending; no "÷ the worst" or "÷ the best" score. The order is $g$'s (2026-10-28, `experiment.md` §5). The FC breakdown compares two pairs, one variable at a time: 128×64 vs 128×128 and 256×128 vs 256×64 (no per-doubling-of-C table); the attention area split (DPE, CLB, BRAM) at 128×64, 256×128, 512×256 for the largest and the smallest head, old left, new right. | user ("the final results should be sqrt(ADP of FC, and ADP of attention) then rank not the normlaized score"; "i dont like the doubling C table") |
+| 2026-11-02 | **The workload page shows an attention head's latency as three phases in cycles: fill + query tiles × cycles per query tile + drain** (`experiment.md` §4.4). A query tile is $S = \min(n, I)$ queries (the RTL's run, $R_b = n/S$ of them), sweeping all keys in key blocks of 16; the four stages work on consecutive key blocks at once, so no per-stage share of $T$ (critical path or busy time) is shown. The page explains the query tile with ViT-B/16 at 128×64 (4 query tiles × 16 key blocks) above the table; the table: the largest and the smallest head at 128×64, 256×128, 512×256, old left, new right. §4.4's names: the fill was the "front", the query tiles the "core". | user ("then we should explain two metrics and give them good self-explained names"; "the total latency is fill + num of query tiles * cycles per query tile + drain"; "should we explain what is a query tile? using a given workload example"; "yes. please do so") |
 
 ## Needs you
 
@@ -574,6 +611,48 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
       - Your simulator-v2 work in progress is in it (`core.py`, `gemm.py`, and the new `utils.py` that `gemm.py`
         imports).
       - Left out: the empty `simulator-v2/dimm.py` and the strays `arch.info` and `rtl_flow/CLAUDE.md`.
+29. **simulator-v2's form** (Decisions 2026-10-28: general and easy to use, 10–15 % on cycles). The draft
+    `docs/simulator_v2.md` of 2026-10-27 assumed exactness against v3, and will be rewritten once you pick:
+    - the timing form (analytical, a tile-level pipeline, or transaction/event-based);
+    - the first operators and workloads beyond today's head and FC;
+    - who writes what.
+30. **The close of the DSE stage (2026-11-03): commit, push, one republish.** Each step waits for your go.
+    - (a) **Commit 1, the DSE work** of 2026-10-27 (late) to 2026-11-03:
+      - the docs: `CLAUDE.md`, `memory.md`, LEDGER, `PLAN.md`, `README.md`, `experiment.md`, `dse/README.md`;
+      - `dse/*.py`, `run_all.sh`, `results/` (with the staged deletions), `simulator/README.md`,
+        `simulator/platform/rows.py`, `simulator/tests/ref/README.md`;
+      - `tools/copies.py`, `check_twins.py` and `f1_check.py` (comments and docstrings only, (f)),
+        `cleanup_bitplane.sh` (its list, (f)), and `tools/cleanup_results_layout.sh` as a record;
+      - the 16 deletions of (f), once you run its `--go` (`git rm` stages them).
+    - (b) **Commit 2, your simulator-v2 work in progress:** `simulator-v2/` and the draft `docs/simulator_v2.md` of
+      2026-10-27. The LEDGER cites that draft (Decisions 2026-10-28, 29), so committing it keeps the reference live.
+    - (c) **Left out**, as on 2026-10-27: the strays `arch.info` (a VPR leftover, 140 KB; `! rm arch.info` removes it)
+      and `rtl_flow/CLAUDE.md`.
+    - (d) **Your push:** `! git push origin main`.
+    - (e) **Republish the EDAP page** (version 5 → 6), the two text lines of Status 2026-11-03.
+    - (f) **Done 2026-11-03 (your `bash v3/tools/cleanup_bitplane.sh --go`):** the 16 files are git-removed and
+      staged, which makes 20 staged deletions with the four old-path tables. The gates after it all exit 0:
+      - copies 26/26, check_twins and its self-test, lint_rtl (7 VTR twins), check_head_params;
+      - `f2_check`, `checkEquivalence` ALL EQUAL, the `data` self-test, `--check-old` 5/5.
+
+      Logs are in `work/tmp/gates_2026-11-03/after_go/`. The record, from before the run: the script then
+      removed 16 retired files, not 18. The list wrongly held the two case generators, `ip/xbar/tb/gen_cases.py` and
+      `ip/gemm/tb/gen_gemm_cases.py`. `simulator/tests/corpus.py` runs them to rebuild the v2 corpora that
+      `testCrossbar` and `testGemm` (F2) read. With them gone, F2 would fail on a fresh `work/`. Proof, in a copy of
+      `v3/` without the 16 files and without `work/corpus` (`work/tmp/cleanup_check_2026-11-03/`):
+      - `f2_check` ALL PASS, with the four corpora regenerated;
+      - check_twins, check_head_params and copies 26/26 pass;
+      - lint_rtl passes, with 7 twins;
+      - `f1_check --steps lock,twins,selftests` ALL PASS (17/17 self-tests, 0 accesses outside `v3/`, 507 s). Its
+        probe step needs `softmax_study/` beside `v3/`, and its rtl step is an iverilog run, so neither ran in the copy.
+      - Nothing else names the 16 but the copies lock and table (records), a locked v2 kernel's comment
+        (`oracle/v2_kernels/ocarry_sim.py`), dated history in `memory.md`, and the v2 originals' paths
+        (`v2/sim/...`) in `architecture.md`, `acc_spec.md` and `PLAN.md`.
+      - Four sentences that read as current are now worded to hold before and after `--go`: `check_twins.py`'s
+        docstring (the DPE runner ran this gate), `f1_check.py`'s regen docstring and `CORPORA` comment (the two
+        generators are kept, for F2), and two `PLAN.md` F1 bullets. With the 16 gone, two kernel copies are left
+        that F2 uses (`nldpe_sim`, `gemm_sim`); the other eight are imported by nothing outside the kernels, and F1
+        still runs their self-tests.
 
 ## Log
 
@@ -2282,6 +2361,180 @@ The single ledger of v3 (PLAN R5): status, decisions, needs-you, log. Run files 
     the previous results). `experiment.md` §9.2 (the table, by script), §9.3 (the stages) and §9.4 (FC's energy
     shares) updated. Republished: ADP version 25, with the three changed figures (the cross-family figure and the
     EDAP page are unchanged).
+- 2026-10-27 (night) **simulator-v2: the design draft** (you: "help me design the simulator-v2 ... existing simulator
+  is too heavy too complicated and significantly over engineering"): `docs/simulator_v2.md`, no code changed.
+  - **The idea:** the head's timing rules of the specs (`ip/*/spec.md` §5, `top/spec.md` §5) are written as memoized
+    functions of a unit index (`max(...) + offset`), evaluated directly. `architecture.md` §5.3 guarantees that every
+    wait points to an earlier unit, so there is no event engine, no ports, no credit routing. Values stay only in
+    `Core.run`. The path is a `Time` carrying its cause, and busy time comes from the service intervals.
+  - **Facts behind it:**
+    - FC: all 36 rows of `fc_priced_results.csv` equal $10M + 8 + \lceil\log_2 V\rceil + 1$.
+    - v3/simulator is 3,868 lines without tests. Most of it serves GATE 1/2 (values, event lines, contracts,
+      structure), not the DSE.
+    - The repo's only head closed form (pre-bit-plane) ran 12 % / 17 % low, and the fronts are 0.2–2 % apart. So the
+      draft asks for $T$ equal to v3's on every build.
+  - **Your `testCore.py` today:** 6 of 7 pass; `testProgram` fails (int32 weights), as before. Log
+    `work/tmp/simv2_design/testCore.log`.
+  - Decisions D1–D6 wait for you (Needs you 29).
+  - **2026-10-28: the premise is superseded.** You want generality (larger workloads, other operators) and ease of use
+    over exactness, with 10–15 % on cycles accepted (Decisions). The draft's exact-rules design is set aside, and
+    the form is open (Needs you 29).
+- 2026-10-28 **The page tables the crossbar tile step by step** (you: "bake this table into the NL-DPE crossbar DSE
+  page. put it before the ranking"). `results_page.py` `tile_steps` / `tile_section`, from `area.py`: per config the
+  logic alone, plus COFFE's local crossbar (the XML's block area), then whole columns of the pin-set height, in CLB
+  tiles with $H \times W$ and the growth over the logic. The local crossbar is 2.0–44.5 % of the logic and changes one
+  shape (512×64, 9 × 1 → 9 × 2 as $H \times W$); the final tile is +5 % (256×256) to +147 % (512×64) over the logic.
+  All 9 XMLs carry the same $H \times W$ and block area as `area.py` (`work/tmp/tile_progression_2026-10-28.log`).
+  `TILES` now names 512×128's change in columns ("3 columns of 9 rows to 2"), not as "3 × 9". Self-test ALL PASS; only
+  the two pages' text changed (the EDAP page in that note only). Republished: ADP version 28 (the EDAP page is not
+  republished).
+- 2026-10-28 **The cross-family score $g$** (you: "add this table to the page and simply explain how does the score /
+  ranking calculated"; the issue: "the gap is 13x in FC vs only 3x in attention"). Per family $G_{ADP}$ ÷ the family's
+  best, then $g$ = the geometric mean of the two (`experiment.md` §5 and §8.3; `results_page.py` `geo_rows` /
+  `geo_table`, tabled below the cross-family figure with how it is computed and why $d$ differs). $d$ divides each
+  family by its worst config (FC 13× its best, attention 3×), so it weighs attention about 4.4× FC. $g$ ranks 512×128
+  first (1.28), then 512×64 (1.39) and 256×64 (1.60); the front is unchanged and does not depend on either. Self-test
+  ALL PASS (scale invariance, ties, the first on the front, no config, a zero $G$); only the cross section of the
+  page changed. Republished: ADP version 29. `rank.py`, the figure and the published $d$ order are unchanged.
+  - **Simplified the same day** (you: "why cannot just do geomean of the ADP score and rank them?" ... "lets just do
+    this"): $g = \sqrt{G_{ADP}^{FC} G_{ADP}^{ATT}}$ on the page's own scores, no "× its best" (the same order: the
+    two differ by one constant). The page adds the FC weight at which the first pick flips (`flip_weight`): 512×128
+    while FC weighs more than 40.2 %, 512×64 below; over the 10 workloads (FC 4/10) they tie, 0.2446 and 0.2442.
+    Self-test ALL PASS (the flip weight ties the pair, each side of it, symmetry, a dominating pair, a tie in one
+    family). Republished: ADP version 30.
+- 2026-11-02 **The old design's FC breakdown: `dse/fc_breakdown.py`** (you: "write a script inside the v3/dse/ to
+  compute this breakdown and print the table in markdown format in terminal"; step 1 of the old-port against new-port
+  comparison, scratch in `work/tmp/port_compare/`). For the 40-bit port (the pre-bit-plane RTL on the old tiles), per
+  FC build the area split (crossbar tiles / CLBs / memory blocks: VPR's counts in `fc_priced_results.csv` at
+  `5287081`) and the latency split of the critical path (load / fire / drain / reduction: the old simulator's traces
+  in `critical_path.json` at `958ce53`), in %, as a markdown table. All 48 old builds match the closed form load
+  $\lceil 8\,\mathrm{rows}/40 \rceil$ + fire 10 + drain $\lceil 8\,\mathrm{cols}/40 \rceil$ + reduction
+  $\lceil \log_2 V \rceil + 1$. At 128×64 the tiles are 89–97 % of the area and load + drain 72–77 % of the cycles; at
+  512×256, 91–96 % and 90–93 %. The one memory block of every $V > 1$ build is the GEMM's adder tree (2026-10-15), so
+  the old CLB share leaves the tree out. Self-test ALL PASS (36 checks). Not committed. Since the layout below it
+  reads `results/old/` instead of git.
+- 2026-11-02 **The results layout: `results/new/` and `results/old/`** (Decisions 2026-11-02; you: "name them
+  explicitly old and new. especially the csv files").
+  - `results/old/`: the four old tables and the old critical path, written from git by `data.py --extract-old`
+    (5 / 5 equal to their sources), with a README of their provenance. `results/new/`: the four live tables, copied
+    byte-identical. `data.py` gets `tablePath`, `HOME`, `OLD_SOURCES`, `oldArchive`, `--check-old`, `--extract-old`
+    and a self-test of the layout (the names, unknown tables and designs, a missing / written / changed old file,
+    `seedExceptions` never reading `old/`). Repointed: `vtr_dse.py` (writes `new/` under the repository's folder),
+    `run_all.sh`, `fc_rows.py` / `attn_rows.py` / `rank.py` / `check_energy.py` / `simulator/platform/rows.py`
+    (docstrings), `results_page.py` and `stages_brief.py` (the data line; the brief reads `new/`, still frozen),
+    `fc_breakdown.py` (reads `old/`), a comment in `tools/copies.py`; the docs (`dse/README.md`, `v3/README.md`,
+    `PLAN.md`, `experiment.md`, `simulator/README.md`, `simulator/tests/ref/README.md`, `CLAUDE.md`).
+  - Check: `run_all.sh` on a scratch copy before and after (`work/tmp/layout_2026-11-02/`): every output equal (the
+    PDFs once their creation date is masked) but the EDAP page's data line, which names the new paths; the new priced
+    tables equal the old-path ones byte for byte. Then the real run: only the EDAP page changed. Self-tests ALL PASS:
+    data, fc_breakdown (36), rank (26), breakdown (66), results_page, config_table (301 on 90 builds), vtr_dse (fake
+    tools), dse_watch, dse_resume; copies 26/26.
+  - Yours: `bash v3/tools/cleanup_results_layout.sh` (dry run), then `--go` git-removes the four tables at their old
+    paths `results/{attn,fc}_{vtr,priced}_results.csv` (each only if its `new/` copy is byte-identical); then
+    `git add v3/dse/results/new v3/dse/results/old` when you commit. The published EDAP page still shows the old data
+    line until a republish. Not committed.
+- 2026-11-02 **`fc_breakdown.py --old | --new`** (you: "patch it to print the same table for old and new results
+  through --old or --new"). The design is a required flag; `--new` reads `results/new/` and the live
+  `results/critical_path.json` (`data.py criticalPath(design)`, new, with its self-test). Every new FC build (36)
+  matches the new pass's closed form load 1 + fire 9 + drain 8 + reduction $\lceil \log_2 V \rceil + 1$ (plane 0 lands,
+  the 8 planes fire as they land, then the ACAM; the 8 output plane words), $T = 19 + \lceil \log_2 V \rceil$. At
+  128×64 the new tiles are 39–54 % of the area (CLB 46–61 %, the bit-serial tree) and fire + drain 74–85 % of the
+  cycles; at 512×256 the tiles 61–84 %. Self-test ALL PASS (56 checks: both closed forms, both designs' tables, each
+  design's tables rejected by the other's closed form, planted faults in both). Not committed.
+  - Same day (you: "do a side-by-side: complete table of old and a complete table of new"): `--both` prints the two
+    tables side by side in one (old's seven columns, then new's; "—" where a design has no build at the config), and
+    `all` picks every config (13 with `--both`: the old 12 and 64×64). `fc_breakdown.py --both all` →
+    `work/tmp/port_compare/fc_breakdown_both_2026-11-02.md`. Self-test ALL PASS (66 checks). Later the same day the
+    single tables' header groups its columns: "Area breakdown (%)" over DPE / CLB / BRAM, "Latency breakdown (%)"
+    over load / fire / drain / reduction (you: "make the DPE, CLB and BRAM has a shared title ..."; 68 checks).
+- 2026-11-02 **The page "DSE workload analysis": `dse/workload_page.py`** (your layout, "do exactly as I said").
+  Overview: each DSE's crossbar sizes (old R = {128, 256, 512, 1024}, C = {64, 128, 256}; new R = {64, 128, 256, 512},
+  C = {64, 128, 256}, C ≤ R), the FC and attention shapes as tables, each DPE's port; then FC and attention, each with
+  (1) the latency vs area Pareto front, subplot (a) of the results page (drawn in the page's own row of three panels,
+  cropped to (a), so the axes size, labels and legend are the page's), old left, new right, and (2) the area and
+  latency breakdown tables (FC: `fc_breakdown.py`'s, 128×64 and 512×256; attention blank). Both DSEs' scores equal
+  their recorded `latency_area.json` exactly (the new in `results/adp/`, the old at git `5287081`); fronts: FC old
+  512×128 → 256×128 → 256×64 → 128×64, new 512×256; attention old 128×64, new 128×64 → 256×64 → 512×64 → 256×128 →
+  512×256. Self-test ALL PASS (25 checks). Published (private): https://claude.ai/artifact/Q44RjAhPfJCBfpFKCSmQ4y.
+  Your question, why the old FC builds have a BRAM and the new ones none: the old one is the GEMM's adder tree.
+  The old `gemm_top` (the FC run of 2026-10-10, reused without re-synthesis) held the tree as a 2-D array,
+  `reg signed [31:0] tree [0:TREE_PIPE][0:NSLOT-1]`, which Yosys inferred as a memory and Parmys built from one RAM
+  block (2026-10-15), on exactly the builds with $V > 1$; v3 re-coded it as one wide register vector on 2026-10-15
+  (`df0c4e3`), and the bit-plane GEMM's tree is plain flip-flops per node (`s_q`, `c_q`), all in CLBs. Neither design
+  holds data in a BRAM: x and y are on the build's pins, the weights preloaded. Not committed.
+  - Same day (you: "add this throughput analysis to the attention section ... two tables each side"): attention gets
+    "3. Throughput analysis", old left, new right. Each side: the crossbar's throughput W (values converted per cycle,
+    passes back to back) with its values at I = 64, 128, 256 (old W = I / (⌈I/5⌉ + 8) = 3.0 / 3.8 / 4.3, capped by
+    the 40-bit port at 5; new W = I / 10 = 6.4 / 12.8 / 25.6), then per doubling of I the throughput, cycles, area
+    and Fmax of ViT-B/16 (the largest head) and JetFormer-150P (the smallest) from that DSE's builds at 128×64,
+    256×128, 512×256 (QK^T, softmax and PV counts the same at every size). New ViT-B/16: W ×2.00 / ×2.00, cycles
+    ×0.62 / ×0.77, area ×1.80 / ×1.98; old: W ×1.24 / ×1.13, cycles ×1.05 / ×1.77, area ×1.32 / ×1.58. The
+    breakdown subsection stays blank. Self-test ALL PASS (40 checks); republished, version 2. Behind it, the
+    fixed-count simulator study `work/tmp/i_scaling/` (both simulators at N_E 64, N_EP 128, N_EXP 2, N_OC 8 for
+    every size: new cycles per block constant, old per block ∝ ⌈I/5⌉ + 8).
+  - Same day (you: "just make 128x64 vs. 128x128, and 256x128 vs. 256x64. just 2 comparison table like what we have
+    in the HTML", "the attention area breakdown is good. but the head should just the old on left and new on right",
+    "the final results should be sqrt(ADP of FC, and ADP of attention) then rank not the normlaized score"; Decisions,
+    2026-11-02). FC's breakdown is two comparison tables per side, 128×64 vs 128×128 and 256×128 vs 256×64, one
+    variable at a time (128×64 / 512×256 gone; you declined a per-doubling-of-C table). On the fronts: old 128×64,
+    256×64 and 256×128 are on it, 128×128 is off; new none of the four (512×256 alone). Old: C 64 → 128 doubles the
+    drain $\lceil 8C/40 \rceil$ (13 → 26 cycles; its share about 25 → 40 % at R = 128, 17 → 29 % at R = 256); new: the
+    latency split is the same within each pair ($19 + \lceil \log_2 V \rceil$ cycles for any C). Attention's
+    subsection 2 gets the area split (DPE, CLB, BRAM) of ViT-B/16 and JetFormer-150P at 128×64, 256×128, 512×256, old
+    left, new right (its latency split still open): old DPE 9–10 → 27–28 %, CLB 85–87 → 70 % (the CLB ×1.2–1.4 per
+    doubling of I); new CLB 87–91 % at every size (×1.8–2.0 per doubling), DPE 6–7 → 11 %. A new section "Final
+    results", old left, new right: per family the ADP, the geometric mean of $A \cdot D$ over its workloads (mm²·µs),
+    and the configs ranked by $\sqrt{ADP^{FC}\, ADP^{ATT}}$ (`experiment.md` §5): old 128×64 (7.85) → 256×64 (8.21) →
+    256×128 (9.69); new 512×128 (4.89) → 512×64 (5.32) → 256×64 (6.11) → 256×128 (6.25) → 512×256 (6.34), the order of
+    $g$ (2026-10-28). `fc_breakdown.areaParts` takes an optional name (the attention rows have no K, N). Self-tests ALL
+    PASS (`workload_page.py` 77 checks, `fc_breakdown.py` 68); four planted mutations caught (the ranking reversed, the
+    256 pair swapped, DPE and CLB swapped, an arithmetic mean). You declined the first publish; on your "publish it"
+    republished: version 3, public; its final section, read back, matches the local page. Not committed.
+  - (your "then we should explain two metrics and give them good self-explained names", "should we explain what is a
+    query tile? using a given workload example", "yes. please do so") **Attention's latency split: fill + query tiles
+    × cycles per query tile + drain, in cycles.** `experiment.md` §4.4 first: the query tile ($S = \min(n, I)$
+    queries, the RTL's run) and key block, the three phases, the throughput per crossbar $W$ (not in the docs until
+    now), and its old names renamed ("front" → fill, "core" → the query tiles, the old formula's end "fill" → drain);
+    §5's breakdowns row points to it. On the way: my "cycles per block" was the block interval (180 cycles in the new
+    design), not one block's time (506 end to end); the old 128×64's first query tile waits for its keys (each QKᵀ
+    job starts 34 cycles after its 16th K row: one block per 544 cycles, against the steady 209). New
+    `dse/attn_phases.py`: per build the phases from the simulator's QKᵀ jobs at the priced row's mapping, the new design
+    on this tree's simulator, the old on `958ce53`'s (git archive into `work/sim_958ce53/`); T equals the priced row's
+    on all 54 + 72 builds; written to `results/attn_phases_{new,old}.json` (derived outputs, so in `results/`, per the
+    layout decision), `--check` reproducing both byte for byte. The page: after the area tables, "Query tile" (the
+    definition; ViT-B/16's 256 × 256 score matrix in 4 query tiles × 16 key blocks at 128×64; its tiles at each size;
+    JetFormer-150P's 1 tile of 32; the formula), then the latency tables, old left, new right: new ViT-B/16
+    689 + 4 × 2,883 + 335 = 12,554 → 1,321 + 2 × 2,902 + 643 = 7,768 → 2,600 + 1 × 2,890 + 509 = 5,999 (the tiles halve
+    at the same cycles, the fill doubles); old 2,230 + 4 × 5,307 + 938 → 7,733 + 2 × 8,054 + 1,708 → 28,468 +
+    1 × 13,674 + 3,110 (each tile slower, the fill ×3.5). Self-tests ALL PASS (`attn_phases.py` 28 checks,
+    `workload_page.py` 96); eight planted mutations caught (cycles per tile rounded down, fill and drain swapped, key
+    blocks for query tiles, the picture's query numbers off by one, the tables' sides swapped, the smallest head's line
+    from the largest, the fill to the first job's end, no T_cycles check). Rendered at 1400 and 700 px (the long header
+    wraps, so the old table's T fits). Not committed. My three strays, deleted by you: my first
+    `results/new/attn_phases_new.json` and `results/old/attn_phases_old.json` (byte-identical to the files now in
+    `results/`) and a preview, `results/workload/_attn_sub2_preview.html`. Then, simpler (your "simply explain the Query
+    tile in a simpler way"; "each query is 16 keys" corrected: every query sees all n keys), and then without keys or
+    the score-matrix picture (your "I guess we just need to mention how to calcualte the query tiles from given
+    workload shape and I, and how will the query tiles scaled with I. I dont need to mention the keys"): the block is
+    the rule, query tiles = n / min(n, I), "doubling I halves the query tiles, down to 1 once I ≥ n", worked for both
+    heads at each size (256 / 64 = 4, 256 / 128 = 2, 256 / 256 = 1; 32 / 32 = 1), and the formula with its legend
+    reworded. Self-test 96 checks; the eight mutations caught again (two now on the query-tile table). On your
+    "publish it": republished, version 4 (public); its attention section, read back, matches the local page.
+- 2026-11-03 **The close-out check of the DSE stage** (you: "whats the status? did we missing any updates or we need
+  keep any updates trached in github? we are moving to next stage").
+  - The check after your cleanup run: nothing reads the removed paths. The one code mention left is a record in
+    `tools/copies.py`, the entry of the former copy `dse/results/fc_vtr_results.csv`, left as it is.
+  - The gates and pages are as in Status 2026-11-03. `run_all.sh` ran on the tree; its non-image outputs hashed the same
+    before and after (`work/tmp/gates_2026-11-03/results_{before,after}.sha`).
+  - The pages, read back: ADP version 30 and the workload page version 4 are current; EDAP version 5 is behind in two
+    text lines.
+  - Found stale: this ledger's Status (it ended at 2026-10-27) and `memory.md` (no entry after 2026-10-28). Both are
+    brought up to date; the commit plan is Needs you 30.
+  - `cleanup_bitplane.sh`, reviewed before its first `--go` (your dry run): my list of 2026-10-23 held two files that
+    F2 still runs, the v2 case generators of the crossbar and the GEMM (`simulator/tests/corpus.py` regenerates
+    `work/corpus/{dpe,dpe_p29,gemm,gemm_p29}` with them). Removed from the list: 18 → 16 files. The 16 are proven
+    unneeded in a copy of `v3/` without them, and the comments that called the generators retired are corrected
+    (Needs you 30 (f)).
 - 2026-10-24 14:45 **The watcher counts the sweep's rows again.** Its reports said "0 / 90 builds complete" since the
   fix: `dse_watch.py` kept only CSV rows whose hash equals the current circuit's, and the fix changed the 54 attention
   hashes while the running driver keeps its old ones. A row now also counts when its run folder exists on disk

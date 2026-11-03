@@ -4,10 +4,11 @@
 The four FC shapes (dse/space.py FC_SHAPES, Round 1's GEMVs, M = 1) on the 8 crossbar configs, the P29 used extent.
 Each row is simulator/platform/rows.py `fcRow`: the GEMM's cycles, pass count, energy from the Report's counts x the
 platform's prices (per term; weight programming apart, as setup), the crossbar count and area; with the VTR metrics
-(--vtr: the FC VTR table, v2's run of 2026-10-10 kept in dse/results/fc_vtr_results.csv) also the total area, latency
+(--vtr: the new FC VTR table, dse/results/new/fc_vtr_results_new.csv from dse/vtr_dse.py) also the total area, latency
 and EDAP. The v2 snapshot of these rows (its prices, its simulator) is the regression reference of
-simulator/tests/testFcRows.py (simulator/tests/ref/dse_v2.csv); this file is the current result.
-Usage: python3 v3/dse/fc_rows.py v3/dse/results/fc_priced_results.csv --vtr v3/dse/results/fc_vtr_results.csv
+simulator/tests/testFcRows.py (simulator/tests/ref/dse_v2.csv); this file is the current result. The old design's
+rows are frozen in dse/results/old/ (dse/data.py).
+Usage: python3 v3/dse/fc_rows.py v3/dse/results/new/fc_priced_results_new.csv --vtr v3/dse/results/new/fc_vtr_results_new.csv
 """
 from __future__ import annotations
 

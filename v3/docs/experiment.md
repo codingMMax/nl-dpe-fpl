@@ -78,9 +78,11 @@ config and mapping are all build-time parameters, so each row is one VTR circuit
   - 48 VTR rows (seeds {11, 13, 17}, all ok) and 48 priced rows (used extent). Since 2026-10-22 the priced FC rows
     are the 36 on the 9 configs (§2.1; 32 on the eight of 2026-10-22);
   - files: v2's `vtr_results.csv`, `dse_v2.csv`, `ranking_fc.json`, kept as locked copies in `simulator/tests/ref/`
-    (the regression reference of `testFcRows.py`); the FC results of this experiment are `dse/results/fc_vtr_results.csv`
-    (the 36 builds of the sweep of 2026-10-23/26; the 48 FC rows of v2's VTR table until then) and
-    `dse/results/fc_priced_results.csv` (the v3 model's rows on them, `dse/fc_rows.py`).
+    (the regression reference of `testFcRows.py`); the FC results of this experiment are
+    `dse/results/new/fc_vtr_results_new.csv` (the 36 builds of the sweep of 2026-10-23/26) and
+    `dse/results/new/fc_priced_results_new.csv` (the v3 model's rows on them, `dse/fc_rows.py`). The 48 FC rows of
+    v2's VTR table, the results until then, are `dse/results/old/fc_{vtr,priced}_results_old.csv` (the results layout of
+    2026-11-02: `new/` live, `old/` frozen; `dse/README.md`).
 - The snapshot stayed valid while the FC shapes, `gemm_top`, the prices and the area formula were unchanged. The
   bit-plane pass changes `gemm_top` (`ip/gemm/spec.md`), so the 36 FC builds of the 9 configs are synthesized again with
   the new RTL and the row-parallel arch XMLs (user, 2026-10-23), next to the 54 attention builds (done: the sweep of
@@ -179,11 +181,54 @@ configs and 64×64).
 
 ### 4.4 Latency model (for reading the results)
 
+**Query tiles and the three phases (user, 2026-11-02: "the total latency is fill + num of query tiles * cycles per
+query tile + drain").** A head computes its $n$ queries $S = \min(n, I)$ at a time; each group is a **query tile**
+(the RTL's run, §3: $R_b = n/S$ of them, so doubling $I$ halves them until $S = n$; a smaller $S$ would fill fewer of
+the $I$ lanes, `mapping_tiling.md`). A query tile sweeps all $n$ keys in $B = n/B_{kv}$ **key blocks** of
+$B_{kv} = 16$ keys: per key block $QK^T$ makes the $S \times B_{kv}$ scores, the online softmax turns them into
+probabilities, PV multiplies them by the block's $B_{kv}$ rows of $V$, and the output rescale adds the result into the
+tile's output. The four stages work on consecutive key blocks at once, so their cycles overlap and do not add up;
+three phases follow one another and do:
+
+$$
+T = \text{fill} + R_b\, T_{tile} + \text{drain}
+$$
+
+- fill: from the head's start to the first $QK^T$ job: the first query tile's $S$ tokens are projected first, one per
+  projection pass.
+- $R_b\, T_{tile}$: from the first $QK^T$ job's start to the last one's end, the query tiles one after another; the
+  cycles per query tile $T_{tile}$ are that span over $R_b$ ($B$ key blocks each, one per block period).
+- drain: from the last $QK^T$ job's end to `done`: the last key block's softmax, PV and rescale, then the output.
+
+$T_{tile}$ follows the throughput per crossbar, $W$ = the values one crossbar converts per cycle with its passes back
+to back, $I \div$ the cycles per pass (an attention pass converts $I$ values; the workload page's throughput analysis,
+user 2026-11-02): $W = I/10$ in the bit-plane design, $W = I / (\lceil I/5 \rceil + 8) < 5$ with the 40-bit port. A
+tile of twice the queries keeps its cycles where $W$ doubles and takes longer where it does not. ViT-B/16
+($n = 256$) at $I$ = 64 / 128 / 256 has 4 / 2 / 1 query tiles of 64 / 128 / 256 queries, 16 key blocks each (cycles;
+$T_{tile}$ rounded to the cycle):
+
+| ViT-B/16 | query tiles | fill | cycles per query tile | drain | $T$ |
+|---|---|---|---|---|---|
+| bit-plane, 128×64 | 4 | 689 | 2,883 | 335 | 12,554 |
+| bit-plane, 256×128 | 2 | 1,321 | 2,902 | 643 | 7,768 |
+| bit-plane, 512×256 | 1 | 2,600 | 2,890 | 509 | 5,999 |
+| 40-bit port, 128×64 | 4 | 2,230 | 5,307 | 938 | 24,395 |
+| 40-bit port, 256×128 | 2 | 7,733 | 8,054 | 1,708 | 25,549 |
+| 40-bit port, 512×256 | 1 | 28,468 | 13,674 | 3,110 | 45,252 |
+
+`dse/attn_phases.py` measures the phases from the simulator's step log (its $QK^T$ jobs) on every build of both DSEs,
+each at its priced row's mapping: the bit-plane design on this tree's simulator, the 40-bit port's on the simulator at
+`958ce53` (the old critical paths' commit, `dse/data.py`); $T$ equals the priced row's on all 54 + 72 builds [model,
+2026-11-02]. The workload page shows them for its largest and smallest head (`dse/workload_page.py`). Names before
+2026-11-02: the fill was the "front" and the query tiles the "core"; the pre-bit-plane formula below called its drain
+"fill".
+
 **The bit-plane pass (2026-10-22; pinned to the bit-plane RTL by GATE 2 on 2026-10-23; §8's cycles).** Every crossbar pass takes 10
 cycles back to back on every array, and every stream moves a window in 8 cycles. Measured on the model's 48 builds
 [model, 2026-10-22]:
-- front: the X stream, one token per pass period per copy, so $10 n / P_{proj}$ cycles ($n = 128$: 1,279);
-- core: $R_b B$ key blocks. A block needs at least the score stream, $8 S B_{kv} / I$ cycles (one plane per cycle into
+- fill: the X stream, one token per pass period per copy: the first query tile's $S$ tokens take $10 S / P_{proj}$
+  cycles, all $n$ tokens $10 n / P_{proj}$ ($n = 128$: 1,279);
+- the query tiles: $R_b B$ key blocks. A block needs at least the score stream, $8 S B_{kv} / I$ cycles (one plane per cycle into
   the online softmax; 128 at $S = I$). On most builds the E5 credit loop sets the block period instead: the PV DIMM
   holds two $\log P$ blocks, so a block's tile waits for the PV job of the block two before (171–175 cycles per
   block at $S = I$, $d = 64$). A third slot would cut 0–16.2 % of the cycles (median 8.4 %; `LEDGER.md` Needs you 26);
@@ -195,18 +240,18 @@ cycles back to back on every array, and every stream moves a window in 8 cycles.
 2026-10-15):
 
 $$
-T \approx \underbrace{\frac{S\, T_p}{P_{proj}}}_{\text{front}} + \underbrace{R_b B \cdot \max\!\Big(\Big\lceil \frac{S B_{kv}}{5} \Big\rceil,\ T_{QK},\ T_{PV},\ T_{EXP},\ T_{ACC}\Big)}_{\text{core}} + \text{fill}, \qquad T_p = \max\!\Big(\Big\lceil \frac{\min(d_m, R)}{5} \Big\rceil + 8,\ \Big\lceil \frac{8C}{40} \Big\rceil + 1\Big)
+T \approx \underbrace{\frac{S\, T_p}{P_{proj}}}_{\text{fill}} + \underbrace{R_b B \cdot \max\!\Big(\Big\lceil \frac{S B_{kv}}{5} \Big\rceil,\ T_{QK},\ T_{PV},\ T_{EXP},\ T_{ACC}\Big)}_{\text{query tiles}} + \text{drain}, \qquad T_p = \max\!\Big(\Big\lceil \frac{\min(d_m, R)}{5} \Big\rceil + 8,\ \Big\lceil \frac{8C}{40} \Big\rceil + 1\Big)
 $$
 
-- front: the first run's $Q$ through the projections; exact to within 80–140 cycles. $T_p$ is a projection copy's
+- fill: the first query tile's $Q$ through the projections; exact to within 80–140 cycles. $T_p$ is a projection copy's
   row period: the X load of $\min(d_m, R)$ rows, or the GEMM's drain of all $C$ columns (2026-10-18), whichever is
   longer; the drain wins where $d_m$ is small and $C$ large (JetFormer-150P at $C \ge 128$, every shape at
   $C = 256$ with $d_m \le 128$).
-- core: $R_b B$ key blocks, each at least the score stream $\lceil S B_{kv}/5 \rceil$ (one pre-bit-plane port into the online
+- the query tiles: $R_b B$ key blocks, each at least the score stream $\lceil S B_{kv}/5 \rceil$ (one pre-bit-plane port into the online
   softmax). The mapping above keeps every stage at that floor on most rows: the measured block period is 1.02× the
   estimate (median). Summed, the core's floor is about $n^2/5$ cycles, whatever the crossbar size.
-- With $P_{proj} = 4$ the front was 3–45 % of the cycles (median 15 %) and the core 30–92 % (median 67 %); at the
-  fixed $P_{proj} = 1$ the front is about 4 times longer.
+- With $P_{proj} = 4$ the fill was 3–45 % of the cycles (median 15 %) and the query tiles 30–92 % (median 67 %); at
+  the fixed $P_{proj} = 1$ the fill is about 4 times longer.
 
 ## 5 Metrics
 
@@ -219,9 +264,9 @@ $$
 | latency | $D[\mathrm{ns}] = T \cdot 1000 / F_{max}[\mathrm{MHz}]$ |
 | EDAP | $E[\mathrm{pJ}] \cdot D[\mathrm{ns}] \cdot A[\mathrm{mm}^2]$ per row |
 | notation | One for every metric (user, 2026-10-17): per workload, $s_X(c) = X(c) / \max_{c'} X(c')$, so the worst config scores 1 and lower is better; $G_X$ = the geometric mean of $s_X$ over the family's workloads, for $X \in \{A, D, E, ADP = A \cdot D, EDAP = E \cdot D \cdot A\}$. Every config of a workload is divided by the same number, so the ranks and the Pareto fronts do not depend on the normalizer; the cross-family distance $d$ does. Until 2026-10-17 the EDAP view used best ÷ EDAP (higher is better) and measured $d$ from $(1 - G_{FC}, 1 - G_{ATT})$. |
-| ranking | **Latency vs area (user, 2026-10-16), replacing the EDAP ranking:** per family, each config's point $(G_A, G_D)$ and the Pareto front (no other config lower on both). Across the families (user, the same day): the point $(G_{ADP}^{FC}, G_{ADP}^{ATT})$, the Pareto front of that plane and circles of equal distance $d = \sqrt{(G_{ADP}^{FC})^2 + (G_{ADP}^{ATT})^2}$ from the origin (`dse/rank.py`, `adp/latency_area.json`). The EDAP view stays beside it (`edap/ranking_*.json`): rank by $G_{EDAP}$; across the families the point $(G_{EDAP}^{FC}, G_{EDAP}^{ATT})$ and its $d$. |
+| ranking | **Latency vs area (user, 2026-10-16), replacing the EDAP ranking:** per family, each config's point $(G_A, G_D)$ and the Pareto front (no other config lower on both). Across the families (user, the same day): the point $(G_{ADP}^{FC}, G_{ADP}^{ATT})$, the Pareto front of that plane and circles of equal distance $d = \sqrt{(G_{ADP}^{FC})^2 + (G_{ADP}^{ATT})^2}$ from the origin (`dse/rank.py`, `adp/latency_area.json`). **The cross-family score** (user, 2026-10-28): $g = \sqrt{G_{ADP}^{FC}\, G_{ADP}^{ATT}}$, the geometric mean of a config's two scores, each family weighted ½; ranked ascending (`dse/results_page.py` `geo_rows`). Unlike $d$, its order does not depend on the normalizer, and its first config is always on the front. $d$ divides each family by its worst config; FC's worst is 13× its best and attention's 3×, so $d$ weighs a loss in attention about 4.4× a loss in FC. With FC weighted $w$ ($G_{ADP}^{FC\,w}\, G_{ADP}^{ATT\,(1-w)}$), the first pick flips between 512×128 and 512×64 at $w$ = 40.2 % (`flip_weight`); one geometric mean over the 10 workloads ($w$ = 4/10) ties them. **Unnormalized, on the workload page** (user, 2026-11-02: "sqrt(ADP of FC, and ADP of attention) then rank not the normalized score"): per family $ADP$ = the geometric mean of $A \cdot D$ over its workloads, in mm²·µs, and the configs ranked by $\sqrt{ADP^{FC}\, ADP^{ATT}}$, ascending (`dse/workload_page.py`); the order is $g$'s, as the two differ by one constant (the geometric means of each family's worst values). The EDAP view stays beside it (`edap/ranking_*.json`): rank by $G_{EDAP}$; across the families the point $(G_{EDAP}^{FC}, G_{EDAP}^{ATT})$ and its $d$. |
 | reported beside | $G_E$ (beside the fronts, not part of them); the crossbars; the share of the cycles spent streaming the projections (§9). |
-| breakdowns | **(user, 2026-10-27.)** Per family and config, a stacked bar whose height is the config's value relative to the lowest config's, the ratio of their $G$ values ($G_A$ for area, $G_E$ for energy, $G_D$ for latency; the lowest bar is 1), split by part: area into crossbar tiles, CLBs and memory blocks; energy into the DPE passes, the CLB adds and compares, the passes' port traffic and the memory bytes; latency into the critical path's four stages, GEMM (the Q/K/V projections, with the head's start), $QK^T$ (the QK DIMM), softmax (the online softmax and its o-carry accumulator) and PV (the PV DIMM). A part's share is the geometric mean of its per-workload shares, scaled so the parts sum to 100 %, for both families alike. A part that is 0 on a workload has a geometric mean of 0; the split then records on how many workloads it is absent and its geometric mean where present (FC's CLB adds where $V = 1$; the PV stage, which the critical path never waits on for some heads). Until 2026-10-27 the bars were 100 % each, FC's parts were the share of the total summed over its shapes, and the critical path was shown by kind of wait and by module. |
+| breakdowns | **(user, 2026-10-27.)** Per family and config, a stacked bar whose height is the config's value relative to the lowest config's, the ratio of their $G$ values ($G_A$ for area, $G_E$ for energy, $G_D$ for latency; the lowest bar is 1), split by part: area into crossbar tiles, CLBs and memory blocks; energy into the DPE passes, the CLB adds and compares, the passes' port traffic and the memory bytes; latency into the critical path's four stages, GEMM (the Q/K/V projections, with the head's start), $QK^T$ (the QK DIMM), softmax (the online softmax and its o-carry accumulator) and PV (the PV DIMM). A part's share is the geometric mean of its per-workload shares, scaled so the parts sum to 100 %, for both families alike. A part that is 0 on a workload has a geometric mean of 0; the split then records on how many workloads it is absent and its geometric mean where present (FC's CLB adds where $V = 1$; the PV stage, which the critical path never waits on for some heads). Until 2026-10-27 the bars were 100 % each, FC's parts were the share of the total summed over its shapes, and the critical path was shown by kind of wait and by module. Below each family's figure a table gives each config's resource counts, the geometric mean over the family's workloads of VPR's CLBs, crossbars (DPEs) and memory blocks (BRAMs) (user, 2026-10-27; a count that is 0 on some workload has a geometric mean of 0, as above). **The workload page (user, 2026-11-02)** splits an attention head's latency into §4.4's three phases instead, fill, query tiles × cycles per query tile and drain, in cycles: the stages run at once, so their cycles do not add up, and the phases follow one another. |
 
 ### 5.1 The crossbar tile (user, 2026-10-22; the buffers and the DAC, 2026-10-27)
 
@@ -329,7 +374,7 @@ The module work and its gates are in `architecture.md` §7–§8. The experiment
 | workers | 36, memory-guarded. The head smoke peaked at 0.68 GB (Yosys elaboration), 3.0 GB (Parmys, 2 min), 1.0 GB (ABC, 3.6 h) and 8.1 GB (VPR, 22 min); 125 GB in the machine. Each tool process reserves its expected peak: elaboration 2, Parmys 6, ABC 1.5, VPR 12 GiB (about 1.5× the smoke; v2's VPR peaks grew with the grid, 2.4–8.2 GiB), raised during the run to 1.25× the largest peak measured. A process starts when the reserves of the running ones plus its own fit in the memory available at the start less 16 GiB, and the machine has its reserve + 16 GiB free. Syntheses start at least 60 s apart and never while a VPR waits; at most 12 VPRs at once; per-process cap 48 GiB (v2's, via `prlimit`); no timeout |
 | order | the 72 elaboration checks first; then the syntheses, largest first (the simulator's memory bits); a waiting VPR seed before a waiting synthesis |
 | time | about 350 CPU-hours [estimate]. ABC grows about with the square of the netlist size (43 runs of v2 and v3; the driver test's 53 MB netlist: 52 min; the head smoke's 99 MB: 3.6 h), so the $I = 256$ builds may take 11–16 h each if their netlists are about 1.6× the smoke's, as in v2; 216 VPR runs of 7–25 min. Wall about 12–17 h, set by the largest build's ABC [estimate] |
-| storage | run folders `work/vtr/dse/<build>_<hash>/` (circuit, elaboration, `synth/`, `s11/`, `s13/`, `s17/`); results `dse/results/attn_vtr_results.csv` (`vtr_att_72.csv` until 2026-10-17); log `work/dse/vtr_dse.log` (one timestamped line per event). About 2–6 GB per build, 0.3–0.5 TB in all [estimate], 1.2 TB free; checked at start |
+| storage | run folders `work/vtr/dse/<build>_<hash>/` (circuit, elaboration, `synth/`, `s11/`, `s13/`, `s17/`); results `dse/results/new/attn_vtr_results_new.csv` (`dse/results/attn_vtr_results.csv` until 2026-11-02, `vtr_att_72.csv` until 2026-10-17); log `work/dse/vtr_dse.log` (one timestamped line per event). About 2–6 GB per build, 0.3–0.5 TB in all [estimate], 1.2 TB free; checked at start |
 | resume | the same command skips every finished step of the same circuit |
 | driver test | the elaboration check of all 72 builds (Yosys only, about 5 min at 36); one small build (JetFormer-150P, 128×128) end to end with its 3 seeds; the same command again (every step skipped, the CSV row and folders in place). Elaboration result (2026-10-15): crossbars equal on all 72; the memory lists found two simulator bugs (the DIMM's two bank kinds of one shape counted once, and depths not rounded to the RTL's address fields; fixed, 18 predictions at $I = 256$ rose by 14–56 blocks) and one RTL issue: with $V > 1$ (21 builds) `gemm_top`'s reduction `tree` array is inferred as a many-port memory (24 × 32 bits with 5 read / 12 write ports at $V = 2$, up to 128 × 32 with 149 / 128 at $V = 6$), which the simulator does not have. Fixed the same day (you): the tree is one wide register in both twins; the 64×64 head check with $V = 3$ passed (every event) and the elaboration check passes on all 72 builds |
 | then | pricing (step 3), figures (step 4) |
@@ -458,6 +503,11 @@ The point ($G_{ADP}$ in FC, $G_{ADP}$ in attention), ordered by the distance $d$
   - 256×64 has the lower attention ADP and energy (0.339 and 0.800, against 0.358 and 0.888).
 - **512×128 and 128×64 tie in fourth place,** 0.001 apart in $d$. The 2026-10-27 tile moved 512×128 from 0.543
   (fifth) to 0.513; the front's five configs are unchanged.
+- **The cross-family score $g = \sqrt{G_{ADP}^{FC} G_{ADP}^{ATT}}$** (§5, user 2026-10-28) ranks 512×128 first
+  (0.204), then 512×64 0.222, 256×64 0.255, 256×128 0.261, 512×256 0.264, 256×256 0.351, 128×64 0.361, 128×128 0.431
+  and 64×64 0.603. $d$ ranks 512×64 and 256×64 first because it weighs attention about 4.4× FC (§5). 512×128 stays
+  first while FC weighs more than 40.2 %; over the 10 workloads (FC 4/10) it ties 512×64 (0.2446 and 0.2442). The page
+  tables $g$ below the cross-family figure.
 - **The EDAP view** (energy included) orders the cross plane 256×64 ($d$ 0.279), 512×64 (0.321), 128×64 (0.331).
   Per family it ranks 512×256 → 512×128 → 512×64 first in FC and 128×64 → 256×64 → 64×64 → 512×64 first in attention.
   Since 2026-10-27, its FC front ($G_D$ against $G_E \cdot G_A$) is 512×256 and 512×128 (was 512×256 alone), and

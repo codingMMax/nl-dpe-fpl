@@ -9,8 +9,9 @@ Each row is simulator/platform/rows.py `attentionRow`: the head's compute cycles
 energy from the Report's counts x the platform's frozen prices (in total, per term and per role; weight programming
 apart, as setup), the crossbar area (count x the arch XML's wc footprint) and the memory inventory with its predicted
 blocks. CLB and memory blocks come from VTR; a build with VTR metrics (--vtr: a smoke's result.json, or the DSE's
-dse/results/attn_vtr_results.csv from v3/dse/vtr_dse.py) also gets its total area, latency and EDAP (pJ x ns x mm^2).
-Usage: python3 v3/dse/attn_rows.py v3/dse/results/attn_priced_results.csv --vtr v3/dse/results/attn_vtr_results.csv
+dse/results/new/attn_vtr_results_new.csv from v3/dse/vtr_dse.py) also gets its total area, latency and EDAP
+(pJ x ns x mm^2).
+Usage: python3 v3/dse/attn_rows.py v3/dse/results/new/attn_priced_results_new.csv --vtr v3/dse/results/new/attn_vtr_results_new.csv
        python3 v3/dse/attn_rows.py OUT.csv [--vtr RESULT.json | VTR_ATT_72.csv ...]
 """
 from __future__ import annotations
@@ -29,8 +30,8 @@ from simulator.platform.rows import attentionRow  # noqa: E402
 
 
 def load_vtr(paths: list) -> dict:
-    """{(shape, R, C): VTR metrics} from smoke result.json files or the DSE's CSV (v3/dse/vtr_dse.py, dse/results/
-    attn_vtr_results.csv: its ok lines, Fmax = the seeds' mean)."""
+    """{(shape, R, C): VTR metrics} from smoke result.json files or the DSE's CSV (v3/dse/vtr_dse.py, dse/results/new/
+    attn_vtr_results_new.csv: its ok lines, Fmax = the seeds' mean)."""
     out = {}
     for f in paths:
         if str(f).endswith(".csv"):

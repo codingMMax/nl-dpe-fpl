@@ -25,7 +25,8 @@ blocks, never simulated). Checks:
                        twin-only edit, re-record with --update and review the diff
             5 elab     iverilog elaborates the simulation twin with dpe_nldpe.v and the VTR twin with dpe_blackbox.v
 
-The copied DPE runner (ip/xbar/tb/run_dpe_rtl.py) runs this gate as its interface pre-check (exit code 0 required).
+Until the bit-plane pass the copied DPE runner (ip/xbar/tb/run_dpe_rtl.py) ran this gate as its interface pre-check
+(exit code 0 required); the runner is retired since 2026-10-23 (tools/cleanup_bitplane.sh removes it).
 
 Usage:
   python3 v3/tools/check_twins.py               # gate every pair

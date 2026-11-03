@@ -18,8 +18,11 @@ shapes it is absent (`absent`) and its geometric mean over the shapes where it i
 2026-10-27 FC took the share of the total summed over its 4 shapes. The figures' bar heights are the G ratios
 (`x_lowest`: a config's G_A, G_E and G_D over the lowest config's, from dse/rank.py's adp/latency_area.json, written
 before this script in run_all.sh), so the lowest bar is 1.
+  resources      (user, 2026-10-27) the geometric mean over the shapes of VPR's CLB, crossbar (DPE) and memory-block
+                 (BRAM) counts, 0 where a count is 0 on some shape (`absent` counts those shapes)
 Inputs: dse/data.py (the priced attention builds and FC rows of the design space, dse/space.py), adp/latency_area.json.
 Usage: python3 v3/dse/breakdown.py          # dse/results/breakdown.json; the split tables and the means on stdout
+       python3 v3/dse/breakdown.py --self-test
 """
 from __future__ import annotations
 
@@ -96,6 +99,28 @@ def energySplit(rs: list) -> dict:
                            traffic=num(r, "e_traffic_pj"), mem=num(r, "e_mem_pj") + num(r, "e_ser_pj")) for r in rs])
 
 
+RESOURCES = (("clb", "clb_count"), ("dpe", "wc_vtr"), ("bram", "mem_blocks"))      # VPR's counts per build
+
+
+def geoCount(xs: list) -> tuple:
+    """(the geometric mean of the counts, how many are 0): 0 when any count is 0, the rule of the splits."""
+    if not xs:
+        raise ValueError("no counts")
+    if min(xs) < 0:
+        raise ValueError(f"a negative count in {xs}")
+    zeros = sum(1 for x in xs if x == 0)
+    return (0.0 if zeros else geomean(xs)), zeros
+
+
+def resources(rs: list) -> dict:
+    """A config's builds -> the geometric mean over the shapes of the CLBs, the crossbars (DPEs) and the memory blocks
+    (BRAMs); `absent`: on how many shapes a kind is 0."""
+    out, absent = {}, {}
+    for k, col in RESOURCES:
+        out[k], absent[k] = geoCount([int(r[col]) for r in rs])
+    return dict(out, absent={k: m for k, m in absent.items() if m}, shapes=len(rs))
+
+
 def gRatios() -> dict:
     """{family: {config: {area, energy, latency}}}: each config's G_A, G_E and G_D over the lowest config's
     (dse/rank.py's adp/latency_area.json): the bar heights of the split figures, the lowest config 1."""
@@ -131,7 +156,8 @@ def perConfig(rows: list, family: str) -> dict:
                  fmax_mhz=mean(lambda r: float(r["fmax_mhz"])), passes=mean(lambda r: int(r["passes"])),
                  pass_price_pj=mean(lambda r: num(r, "e_pass_pj") / int(r["passes"])),      # paid, the rows in use read
                  pass_price_full_pj=prices.passEnergyPj(p)["total"],                          # every row read
-                 area_split=areaSplit(rs, R, C), energy_split=energySplit(rs), x_lowest=xl[cfg])
+                 area_split=areaSplit(rs, R, C), energy_split=energySplit(rs), x_lowest=xl[cfg],
+                 resources=resources(rs))
         if family == "attention":
             I = min(R, C)
             o["used_cells"] = I * I / (R * C)
@@ -152,7 +178,56 @@ def printSplit(res: dict, family: str, key: str, parts: tuple) -> None:
         print("  " + f"{cfg:9s}" + "".join(f"{100 * s[p]:9.1f}" for p in parts) + f"{o['x_lowest'][what]:10.2f}" + note)
 
 
+def selfTest() -> int:
+    """summarize and geoCount on adversarial inputs, then the resources against the priced rows recomputed here."""
+    n = 0
+    same = summarize([dict(a=1.0, b=3.0)] * 3)                          # equal shares stay, nothing absent
+    assert abs(same["a"] - .25) < 1e-12 and abs(same["b"] - .75) < 1e-12 and same["absent"] == {}; n += 1
+    one = summarize([dict(a=1.0, b=1.0), dict(a=0.0, b=2.0)])          # a part absent once: 0, the rest scaled to 1
+    assert one["a"] == 0.0 and abs(one["b"] - 1) < 1e-12 and one["absent"] == {"a": 1} and abs(one["present"]["a"] - .5) < 1e-12
+    n += 1
+    never = summarize([dict(a=0.0, b=5.0)] * 2)                         # never present: no `present`
+    assert never["a"] == 0.0 and never["absent"] == {"a": 2} and never["present"] == {}; n += 1
+    even = summarize([dict(a=1.0, b=4.0), dict(a=4.0, b=1.0)])         # equal geometric means split evenly
+    assert abs(even["a"] - .5) < 1e-12 and abs(even["b"] - .5) < 1e-12; n += 1
+    for bad in (lambda: summarize([dict(a=0.0, b=1.0), dict(a=1.0, b=0.0)]), lambda: summarize([])):
+        try:
+            bad()
+        except ValueError:
+            n += 1
+        else:
+            raise AssertionError("summarize accepted a split with nothing to scale")
+    for xs, want in (([4, 1], 2.0), ([7], 7.0)):                       # exp(log x) is x only to rounding
+        v, z = geoCount(xs)
+        assert abs(v - want) < 1e-12 * want and z == 0, (xs, v, z)
+        n += 1
+    assert geoCount([0, 0, 0]) == (0.0, 3) and geoCount([5, 0, 20]) == (0.0, 1); n += 1
+    big = geoCount([10 ** 6, 10 ** 6, 10 ** 6])                          # no overflow on large counts
+    assert abs(big[0] / 10 ** 6 - 1) < 1e-12 and big[1] == 0; n += 1
+    for bad in ([], [3, -1]):
+        try:
+            geoCount(bad)
+        except ValueError:
+            n += 1
+        else:
+            raise AssertionError(f"geoCount accepted {bad}")
+    for family, rows in (("fc", data.fcRows()), ("attention", data.attentionRows())):  # the data: an independent pass
+        for R, C in CONFIGS:
+            rs = [r for r in rows if r["config"] == f"{R}x{C}"]
+            got = resources(rs)
+            for k, col in RESOURCES:
+                xs = [int(r[col]) for r in rs]
+                want = 0.0 if 0 in xs else math.prod(xs) ** (1 / len(xs))
+                assert abs(got[k] - want) <= 1e-9 * max(1.0, want), (family, R, C, k, got[k], want)
+                assert got["absent"].get(k, 0) == xs.count(0), (family, R, C, k)
+                n += 1
+    print(f"breakdown self-test: ALL PASS ({n} checks)")
+    return 0
+
+
 def main() -> int:
+    if "--self-test" in sys.argv[1:]:
+        return selfTest()
     res = dict(fc=perConfig(data.fcRows(), "fc"), attention=perConfig(data.attentionRows(), "attention"),
                projections=[])
     for name, n, dm, d in SHAPES:

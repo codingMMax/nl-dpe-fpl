@@ -15,10 +15,10 @@ distance d does.
 Ported from v2/experiment/dse/rank_dse.py (the inputs are v3's). The raw data only (user, 2026-10-16: no resampling):
 every point uses its build's Fmax as measured, the mean of its three VTR seeds.
 Inputs:
-  attention  the 48 priced builds, dse/results/attn_priced_results.csv (dse/attn_rows.py --vtr): workloads = the six
-             shapes
-  FC         the 32 priced rows, dse/results/fc_priced_results.csv (dse/fc_rows.py --vtr; the v3 model on v2's FC VTR
-             table, as simulator/tests/testFcRows.py checks it against v2's rows): workloads = the four M x K x N shapes
+  attention  the 54 priced builds, dse/results/new/attn_priced_results_new.csv (dse/attn_rows.py --vtr): workloads =
+             the six shapes
+  FC         the 36 priced rows, dse/results/new/fc_priced_results_new.csv (dse/fc_rows.py --vtr): workloads = the four
+             M x K x N shapes
 Usage: python3 v3/dse/rank.py              # dse/results/edap/ranking_{fc,attention,cross}.json, adp/latency_area.json
        python3 v3/dse/rank.py --self-test
 """

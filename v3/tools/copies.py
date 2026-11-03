@@ -187,14 +187,17 @@ FORKED = [
     ("dse/plot_dse.py", f"{X}/dse/plot_dse.py"),
     ("dse/plot_dse.py", "v2/work/dse_v1/combined/plot_pareto_family.py"),   # its Pareto part
     ("dse/plot_dse.py", "v2/work/dse_v1/combined/plot_pareto.py"),          # the FC x attention cross score
-    # the FC VTR table of the results (2026-10-17): the 48 family == gemm rows of v2's vtr_results.csv, verbatim lines
+    # the FC VTR table of the results (2026-10-17): the 48 family == gemm rows of v2's vtr_results.csv, verbatim lines;
+    # replaced in place by the bit-plane sweep (2026-10-23), kept verbatim since 2026-11-02 as
+    # dse/results/old/fc_vtr_results_old.csv (dse/data.py OLD_SOURCES)
     ("dse/results/fc_vtr_results.csv", f"{X}/dse/results/vtr_results.csv"),
     # the bit-plane interface (2026-10-23, user's go): R-bit data_in, C-bit data_out, 10-cycle pass (ip/xbar/spec.md)
     ("ip/xbar/rtl/sim/dpe_nldpe.v", f"{S}/rtl/dpe_nldpe.v"),
     ("ip/xbar/rtl/vtr/dpe_blackbox.v", f"{X}/rtl/dpe_blackbox.v"),
     ("ip/gemm/tb/tb_gemm_top.v", f"{S}/tb/tb_gemm_top.v"),            # the GATE-2 testbench (preload, plane words)
     ("tools/twin_baseline/gemm.diff", f"{X}/rtl/split_baseline/gemm.diff"),   # the bit-plane twins' difference
-    # retired 2026-10-23 with the bit-plane pass (tools/cleanup_bitplane.sh removes them; the lock keeps the record)
+    # retired 2026-10-23 with the bit-plane pass (tools/cleanup_bitplane.sh removes them; the lock keeps the record),
+    # except the two case generators, kept (2026-11-03): simulator/tests/corpus.py regenerates F2's v2 corpora with them
     ("ip/xbar/tb/tb_dpe_nldpe.v", f"{S}/tb/tb_dpe_nldpe.v"),
     ("ip/xbar/tb/gen_cases.py", f"{S}/smoke/gen_cases.py"),
     ("ip/xbar/tb/run_dpe_rtl.py", f"{S}/smoke/run_dpe_rtl.py"),

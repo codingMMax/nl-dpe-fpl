@@ -67,7 +67,7 @@ bit-plane RTL ran 2026-10-23 to 26; results and analysis are in `v3/docs/experim
 ## Repo map
 | Path | Role |
 |------|------|
-| `v3/` | **LIVE.** `docs/` (experiment, architecture, simulator, mapping_tiling, mapping_sensitivity, attention_stages; `architecture_page/`) · `ip/{xbar,gemm,dimm,softmax,lib}` (RTL per module: `rtl/{sim,vtr}`, `tb/`, `spec.md`) · `top/` (`att_ctrl`, `att_head`) · `oracle/` (numpy oracles; `v2_kernels/` = test references, never models) · `simulator/` (the behavior-model package) · `vtr/` (the generic flow: 12 arch XMLs, `clock.sdc`, `run_vtr.py`, `smoke.py`) · `dse/` (`README.md` + `run_all.sh`, `space.py`, `vtr_dse.py` = the VTR run of the builds and its CSV, the collecting and plotting scripts, `results/{adp,edap}`) · `tools/` (gates) · `work/` (runs and logs, gitignored) |
+| `v3/` | **LIVE.** `docs/` (experiment, architecture, simulator, mapping_tiling, mapping_sensitivity, attention_stages; `architecture_page/`) · `ip/{xbar,gemm,dimm,softmax,lib}` (RTL per module: `rtl/{sim,vtr}`, `tb/`, `spec.md`) · `top/` (`att_ctrl`, `att_head`) · `oracle/` (numpy oracles; `v2_kernels/` = test references, never models) · `simulator/` (the behavior-model package) · `vtr/` (the generic flow: 12 arch XMLs, `clock.sdc`, `run_vtr.py`, `smoke.py`) · `dse/` (`README.md` + `run_all.sh`, `space.py`, `vtr_dse.py` = the VTR run of the builds and its CSV, the collecting and plotting scripts, `results/new/` = the live result tables `*_results_new.csv`, `results/old/` = the 40-bit port's tables `*_results_old.csv` (frozen, from git; `data.py --check-old`), `results/{adp,edap}`) · `tools/` (gates) · `work/` (runs and logs, gitignored) |
 | `memory.md` | durable repo facts, settled decisions, pitfalls |
 | `rtl_flow/` | legacy v1 flow, frozen reference |
 | `softmax_study/` | safe-softmax RTL + VTR + energy study (complete) |
@@ -86,8 +86,9 @@ bit-plane RTL ran 2026-10-23 to 26; results and analysis are in `v3/docs/experim
     10 cycles; `v3/ip/xbar/spec.md`). The pre-bit-plane design loaded 5 bytes per cycle (`BUF` = 40; gone since 2026-10-22).
 - FC: four GEMMs $(K, N) \in \{(512,128), (2048,256), (256,512), (512,512)\}$, $V = \lceil K/R \rceil$,
   $H = \lceil N/C \rceil$, batch 1, used pass extent (P29). Its 36 builds (9 configs) are synthesized in the same sweep as the
-  attention builds since 2026-10-23 (`v3/dse/results/fc_vtr_results.csv`; v2's run before), priced by the v3 model into
-  `fc_priced_results.csv`; v2's own rows are the regression reference in `v3/simulator/tests/ref/`.
+  attention builds since 2026-10-23 (`v3/dse/results/new/fc_vtr_results_new.csv`; v2's run before, now
+  `results/old/fc_vtr_results_old.csv`), priced by the v3 model into `new/fc_priced_results_new.csv`; v2's own rows are
+  the regression reference in `v3/simulator/tests/ref/`.
 - Attention: one head, six shapes (`v3/dse/space.py`), 54 builds (48 on the 8 configs of 2026-10-22; 72 on the 12 configs of the 2026-10-15/16 VTR run). One fixed mapping: $P_{proj} = 1$, $N_E = d$ (2026-10-23; $2d$ before), $N_{EP} = 2d$,
   $N_{EXP} = 2$, $N_{OC}$ by the floor rule (2–8), $B_{kv} = 16$, $X_S = 16$, $B_q = S$.
 - Cycles: the simulator's compute cycles, weights preloaded, $T = t_{done} - t_{start}$ (pinned to the RTL by the gates).
@@ -106,7 +107,8 @@ bit-plane RTL ran 2026-10-23 to 26; results and analysis are in `v3/docs/experim
   - The v2 regression tests keep the legacy tiles (`rule="legacy"`).
   - The arch XMLs are `vtr/arch/nl_dpe_<R>x<C>_auto.xml`, the 9 row-parallel ones (`vtr/gen_arch.py --check`; no swappable
     pins: VPR's post-route pin fix-up aborts on `equivalent="full"`, 2026-10-23). One folder, one set of result files
-    (user, 2026-10-23): v2's XMLs are gone, and the DSE sweep regenerates `dse/results/*_vtr_results.csv` in place.
+    (user, 2026-10-23): v2's XMLs are gone, and the DSE sweep regenerates `dse/results/new/*_vtr_results_new.csv` in
+    place. The old design's tables are kept apart, frozen, in `dse/results/old/` (user, 2026-11-02).
   - The simulator's cycles follow the bit-plane pass since 2026-10-22 (10 cycles per pass, 8 plane words per window;
     `v3/ip/xbar/spec.md`; pinned to the bit-plane RTL by GATE 2 on 2026-10-23). The results below are the bit-plane
     RTL's: the DSE VTR sweep of 2026-10-23 to 26 (52 h 28 min, 90 builds, seeds 11 / 13 / 17), priced on 2026-10-26.
@@ -127,7 +129,9 @@ bit-plane RTL ran 2026-10-23 to 26; results and analysis are in `v3/docs/experim
     front 512×256 → 256×256 → 256×128 → 256×64 → 128×128 → 128×64; attention 128×64 alone; cross 128×64 and 256×128. On
     2026-10-16 (12 configs, legacy tiles): FC 512×128 → 256×128 → 256×64 → 128×64; cross 256×128, 256×64, 128×64.
   - The pages: `v3/dse/results/adp/dse_results.html` and `edap/dse_results_edap.html` (published, private:
-    https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR and https://claude.ai/artifact/Bav6WbouBVykbYQ2sMhN12).
+    https://claude.ai/artifact/KiVh2rqfLT4ifXSiCMxbeR and https://claude.ai/artifact/Bav6WbouBVykbYQ2sMhN12); the old
+    DPE against the new, `results/workload/dse_workload_analysis.html` (`dse/workload_page.py`; public:
+    https://claude.ai/artifact/Q44RjAhPfJCBfpFKCSmQ4y).
   - Details: `v3/docs/experiment.md` §8–§9.
 
 ## Commands (from the repo root; the full table is in `v3/README.md`)
@@ -142,7 +146,7 @@ bash v3/dse/run_all.sh                              # priced rows -> rankings ->
 
 ## Context economy
 - Do not re-read `paper_outline.md` unless working on the paper narrative.
-- Do not re-run VTR on finished builds: results are in `v3/dse/results/{attn,fc}_vtr_results.csv` and `v3/work/vtr/dse/<build>_<hash12>/`
+- Do not re-run VTR on finished builds: results are in `v3/dse/results/new/{attn,fc}_vtr_results_new.csv` and `v3/work/vtr/dse/<build>_<hash12>/`
   (the hash is the circuit's sha256, so an RTL edit gives every build a new folder).
 - `archive/`, `rtl_flow/` and the `v2-final` tag are reference: read on demand.
 

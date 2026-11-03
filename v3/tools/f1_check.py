@@ -9,10 +9,12 @@ one 64x64 case per harness checks that the copied harnesses (edited path lines o
   lock       tools/copies.py: every copy == its v2 source (read from the git tag v2-final) with its declared path lines
   twins      tools/check_twins.py --self-test, then the gate
   selftests  every copied self-test, unchanged (6 oracles, 10 kernels + attention_sim --values, the platform files)
-  regen      every copied case generator writes its default corpus (GATE 1 runs inside each dump_case). None is left
-             since the bit-plane pass (2026-10-23): the v2 harnesses of the crossbar, the GEMM, the online softmax and
+  regen      every copied case generator writes its default corpus (GATE 1 runs inside each dump_case). None runs
+             here since the bit-plane pass (2026-10-23): the v2 harnesses of the crossbar, the GEMM, the online softmax and
              the o-carry time the pre-bit-plane interface and are retired (tools/cleanup_bitplane.sh); the v3 case writers'
-             corpora are checked by GATE 2 and checkEquivalence instead
+             corpora are checked by GATE 2 and checkEquivalence instead. Two v2 generators are kept, the crossbar's
+             ip/xbar/tb/gen_cases.py and the GEMM's ip/gemm/tb/gen_gemm_cases.py: simulator/tests/corpus.py writes
+             with them the v2 value corpora that F2 reads (testCrossbar, testGemm)
   rtl        the FIFO testbench, and one 64x64 case of the GEMM's GATE-2 harness (ip/gemm/gen_cases.py --only
              v3_h1_late, then ip/gemm/tb/run_gemm_gate2.py); the copied RTL harnesses are retired with their
              generators (2026-10-23)
@@ -50,8 +52,9 @@ KERNELS = ("nldpe_sim", "pass_engine", "gemm_sim", "dimm_sim", "softmax_sim", "s
            "ocarry_sim", "proj_sim", "attention_sim")
 # corpus -> (generator, arguments besides --out)
 CORPORA = {
-    # none since 2026-10-23: the v2 generators of the crossbar, the GEMM, the online softmax and the o-carry write
-    # the pre-bit-plane interface and are retired with their harnesses; the DIMM was rewritten in F3. The v3 case writers
+    # none since 2026-10-23: the v2 generators of the online softmax and the o-carry write the pre-bit-plane interface
+    # and are retired with their harnesses; the DIMM was rewritten in F3. The crossbar's and the GEMM's v2 generators
+    # are kept for F2, which regenerates their corpora itself (simulator/tests/corpus.py). The v3 case writers
     # (ip/*/cases.py, top/cases.py) are checked by GATE 2 and simulator/tests/checkEquivalence.py
 }
 

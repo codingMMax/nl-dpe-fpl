@@ -78,8 +78,8 @@ v3/
   dse/         README.md + run_all.sh (the pipeline), space.py (shapes, configs), vtr_dse.py (the VTR run of the 72
                builds and its CSV; dse_watch.py watches a run), fc_rows.py and attn_rows.py (the priced tables),
                data.py (their loader), rank.py, breakdown.py, plot_dse.py, results_page.py;
-               results/ (tracked: fc_vtr_results.csv, fc_priced_results.csv, attn_vtr_results.csv,
-               attn_priced_results.csv, breakdown.json, and
+               results/ (tracked: new/ = the live {fc,attn}_{vtr,priced}_results_new.csv, old/ = the 40-bit
+               port's {fc,attn}_{vtr,priced}_results_old.csv and critical_path_old.json, frozen; breakdown.json, and
                adp/ = latency vs area + area-delay product, edap/ = the earlier energy-delay-area ranking)
   tools/       copies.py + copies.lock (copy lock), check_twins.py (twin check), lint_rtl.py, check_head_params.py,
                f1_check.py / f2_check.py (the gates), rtl_gate2.py (the GATE-2 runner), probe_site/ (isolation probe)
@@ -97,7 +97,7 @@ v3/
 | accumulator | `att_ocarry_top.v` + `att_oc_engine` twins, `ocarry_sim.py` | `ip/softmax/softmax_online_acc`. Datapath kept; stream inputs, $\alpha$ ring, credits, O reader (`architecture.md` §4.6). |
 | FIFO | `att_fifo.v` | `ip/lib/` |
 | oracles | `v2/sim/oracle/{nldpe_ref,gemm_ref,softmax_online_ref,attention_ref}.py` and their imports | `oracle/`. The head's contract is `attention_ref.head_stages`, stage `O8`. |
-| FC DSE results | `v2/experiment/dse/results/{vtr_results.csv,dse_v2.csv,ranking_fc.json}` (FC rows) | `dse/results/fc_vtr_results.csv` (the 48 FC rows of v2's VTR table; the v3 model prices them into `fc_priced_results.csv`), v2's own rows kept in `simulator/tests/ref/` as the regression reference; no re-run (user 2026-10-13). Valid while the FC shapes, `gemm_top`, the prices and the area formula are unchanged. |
+| FC DSE results | `v2/experiment/dse/results/{vtr_results.csv,dse_v2.csv,ranking_fc.json}` (FC rows) | `dse/results/fc_vtr_results.csv` (the 48 FC rows of v2's VTR table; the v3 model prices them into `fc_priced_results.csv`), v2's own rows kept in `simulator/tests/ref/` as the regression reference; no re-run (user 2026-10-13). Valid while the FC shapes, `gemm_top`, the prices and the area formula are unchanged. Superseded by the bit-plane sweep (2026-10-23); since 2026-11-02 those rows are `dse/results/old/fc_vtr_results_old.csv` and `fc_priced_results_old.csv`. |
 | platform and prices | `v2/sim/simulator/{configs/,platforms.py,cost.py}`; the energy counting rules of `v2/sim/spec/simulator.md` §4 | `simulator/platform/` (v3's own code since 2026-10-17; the two configs stay verbatim copies; only NL-DPE is used, decision 12). |
 | VTR flow | `v2/experiment/arch/nl_dpe_*_auto.xml`, `v2/experiment/vtr/{run_vtr.py,clock.sdc,clean_vtr_intermediates.sh}`, `v2/experiment/dse/run_vtr_dse.py` | `vtr/` (arch XMLs in `vtr/arch/`) |
 | gates | `v2/experiment/rtl/check_split.py`, `check_kernel.py` (no-runtime-products lint), `v2/simnext/tools/copies.py`, `v2/simnext/cocheck/structure.py` | `tools/` |
@@ -113,8 +113,14 @@ are copied only as tests: each behavior model must reproduce them wherever its d
 - **All ten v2 kernels are copied,** because the copied case writers import them: `gen_softmax_online_cases` imports
   `attention_sim` (→ `proj_sim`), and `softmax_online_sim` imports `softmax_sim` (→ `dimm_sim`). `attention_sim`,
   `proj_sim`, `dimm_sim` and `softmax_sim` are import dependencies only; no v3 code uses them as models.
+  (2026-11-03: since the bit-plane pass only two copied case writers are in use, `ip/xbar/tb/gen_cases.py` →
+  `nldpe_sim` and `ip/gemm/tb/gen_gemm_cases.py` → `gemm_sim`, which write the v2 value corpora of F2
+  (`simulator/tests/corpus.py`). Outside `oracle/v2_kernels/` the other eight kernels are imported only by two
+  retired case writers, `ip/softmax/tb/gen_softmax_online_cases.py` and `gen_ocarry_cases.py`, which
+  `tools/cleanup_bitplane.sh` removes; F1 still runs the kernels' self-tests.)
 - **The DPE runner's interface pre-check** is `tools/check_twins.py`, not v2's `check_interface.py`, which reads the
-  legacy `rtl_flow/` files. The check that matters stays: `dpe` ports == `dpe_blackbox.v` == the arch XMLs.
+  legacy `rtl_flow/` files. The check that matters stays: `dpe` ports == `dpe_blackbox.v` == the arch XMLs. (The
+  runner, `ip/xbar/tb/run_dpe_rtl.py`, is retired since 2026-10-23; `tools/cleanup_bitplane.sh` removes it.)
 - **Derived, not copied:**
   - `tools/copies.py` is modeled on `v2/simnext/tools/copies.py`;
   - `tools/check_twins.py` comes from `check_split.py` and the static check of `vtr_tops.py`, set to the

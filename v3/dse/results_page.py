@@ -8,7 +8,7 @@
   edap/dse_results_edap.html  the earlier EDAP page (not published), from edap/ranking_*.json and its figures
 The raw data only: Fmax = the mean of the VTR seeds that routed (seed_note names any build with fewer than the 3).
 Usage: python3 v3/dse/results_page.py      (then publish the ADP page with its four PNGs)
-       python3 v3/dse/results_page.py --self-test      (span and narrow_leads on adversarial inputs)
+       python3 v3/dse/results_page.py --self-test      (span and narrow_leads on adversarial inputs; the tile steps)
 """
 from __future__ import annotations
 
@@ -80,8 +80,48 @@ def seed_lede() -> str:
 TILES = ("Crossbar tiles by the row-parallel rule (2026-10-22; experiment.md §5.1): R data pins in and C out, the "
          "height from the pins (60 per tile row), the width from the logic plus COFFE's local input crossbar, every "
          "cell one CLB tile with its routing. The logic (2026-10-27): the cells, the ACAM, R input-buffer bits and "
-         "8C output-buffer bits, no DAC. That change took 512×128's tile from 3 × 9 cells to 2 × 9. Its builds were "
-         "placed and routed on the 3 × 9 tile, and its CLB, memory and Fmax come from those runs.")
+         "8C output-buffer bits, no DAC. That change took 512×128's tile from 3 columns of 9 rows to 2. Its builds were "
+         "placed and routed on the 3-column tile, and its CLB, memory and Fmax come from those runs.")
+
+
+def tile_steps(R: int, C: int) -> dict:
+    """An R x C crossbar's tile built up step by step (user, 2026-10-28; experiment.md §5.1): the logic alone, plus
+    COFFE's local input crossbar (the block area the arch XML carries), then whole columns of the pin-set height (the
+    tile of the DSE and the XMLs). Areas in CLB tiles (one tile with its routing, 2239 um^2); the pins set the height
+    H at every step, so only the width W moves."""
+    cell = area.MWTA_PER_CELL * area.MWTA_UM2
+    logic, xbar = area.logicAreaUm2(R, C), area.localCrossbarUm2(R)
+    wLogic, h = area.tileShape(R + area.TILE["control_pins"], C + area.TILE["status_pins"], logic / area.MWTA_UM2)
+    w, _ = area.footprint(R, C)
+    return dict(h=h, wLogic=wLogic, w=w, logic=logic / cell, block=(logic + xbar) / cell,
+                xbarPct=100 * xbar / logic, finalPct=100 * (w * h * cell / logic - 1))
+
+
+def tile_section() -> str:
+    """The crossbar tile area per config, step by step (user, 2026-10-28: before the rankings)."""
+    ts = {c: tile_steps(*(int(v) for v in c.split("x"))) for c in CHART_ORDER}
+
+    def hw(h: int, w: int) -> str:
+        return f"{h} × {w}"
+    body = "".join(f'<tr><td>{cx(c)}</td><td>{s["logic"]:.2f} → {hw(s["h"], s["wLogic"])}</td>'
+                   f'<td>{s["xbarPct"]:.1f} %</td><td>{s["block"]:.2f} → {hw(s["h"], s["w"])}, +{s["xbarPct"]:.1f} %</td>'
+                   f'<td>{hw(s["h"], s["w"])} = {s["h"] * s["w"]}, +{s["finalPct"]:.0f} %</td></tr>' for c, s in ts.items())
+    lx = area.TILE["local_crossbar_um2"]
+    lo, hi = (f(ts, key=lambda c: ts[c]["xbarPct"]) for f in (min, max))
+    moved = [c for c, s in ts.items() if s["wLogic"] != s["w"]]
+    moved_txt = (" It changes the tile's shape only at " + listed(
+        [f'{cx(c)} ({hw(ts[c]["h"], ts[c]["wLogic"])} → {hw(ts[c]["h"], ts[c]["w"])})' for c in moved])
+        + "; everywhere else it fits in the slack of the logic-only tile." if moved else " It changes no tile's shape.")
+    need = "; ".join(f'{cx(c)} needs {ts[c]["block"] / ts[c]["h"]:.2f} columns of {ts[c]["h"]} rows and gets '
+                     f'{ts[c]["w"]} (+{ts[c]["finalPct"]:.0f} % over its logic)'
+                     for c in sorted(ts, key=lambda c: -ts[c]["finalPct"])[:2])
+    return f"""<section aria-labelledby="h_tiles">
+  <h2 id="h_tiles">Crossbar tile area, step by step</h2>
+  <p class="lede">Each crossbar's FPGA tile, built up from its logic. Areas are in CLB tiles: area ÷ 2239 µm², one CLB tile with its routing. H × W is rows × columns of the FPGA grid. The pins set H = ⌈max(R + 7, C + 5) / 60⌉ (60 pins per tile row) at every step, so only W changes. +% is against the logic-only area.</p>
+  <div class="tablewrap"><table id="t_tiles" class="ranks"><thead><tr><th>R × C</th><th>logic only: tiles → H × W</th><th>local crossbar, % of the logic</th><th>+ local crossbar (the XML's block area): tiles → H × W</th><th>final tile (DSE, XMLs): H × W = cells</th></tr></thead><tbody>{body}</tbody></table></div>
+  <p class="legend muted">The local input crossbar (COFFE, R + 7 inputs) depends on R only: {" / ".join(f"{v:,.0f}" for v in lx.values())} µm² at R = {" / ".join(lx)}. It is {ts[lo]["xbarPct"]:.1f} % of the logic at {cx(lo)} and {ts[hi]["xbarPct"]:.1f} % at {cx(hi)}.{moved_txt} The last step rounds the block up to whole columns of the pin-set height, which costs the tall, narrow arrays most: {need}.</p>
+</section>
+"""
 
 
 def png_size(name: str) -> tuple:
@@ -193,6 +233,32 @@ def la_section(fid: str, title: str, img: str, alt: str, caption: str, rows: lis
     return figure(fid, title, img, alt, caption) + "  " + la_table(rows, f"t_{fid}") + "\n" + note + "</section>\n"
 
 
+CHART_ORDER = [f"{r}x{c}" for r in sorted({r for r, _ in CONFIGS}) for c in sorted({c for _, c in CONFIGS})
+               if (r, c) in CONFIGS]                                   # the figures' x axis: by R, then C
+
+
+def count(v: float) -> str:
+    return f"{v:,.0f}" if v >= 100 or v == 0 else f"{v:.1f}"
+
+
+def resource_table(fam: dict, tid: str, nw: int) -> str:
+    """Each config's resource counts (dse/breakdown.py `resources`, user 2026-10-27): the geometric mean over the
+    family's workloads of VPR's CLBs, crossbars (DPEs) and memory blocks (BRAMs), in the figures' order."""
+    body = "".join(f'<tr><td>{cx(c)}</td><td>{count(fam[c]["resources"]["clb"])}</td>'
+                   f'<td>{count(fam[c]["resources"]["dpe"])}</td>'
+                   f'<td>{count(fam[c]["resources"]["bram"])}</td></tr>' for c in CHART_ORDER)
+    names = {"clb": "CLBs", "dpe": "DPEs", "bram": "BRAMs"}
+    none = [k for k in names if all(fam[c]["resources"][k] == 0 for c in CHART_ORDER)]
+    absent = [k for k in names if k not in none and any(k in fam[c]["resources"]["absent"] for c in CHART_ORDER)]
+    tail = "".join(f" No build of this family uses {names[k]}." for k in none)
+    if absent:
+        tail += f" A count that is 0 on some workload ({', '.join(names[k] for k in absent)}) has a geometric mean of 0."
+    return (f'  <div class="tablewrap"><table id="{tid}" class="ranks"><thead><tr><th>R × C</th><th>CLBs</th>'
+            f'<th>DPEs (crossbars)</th><th>BRAMs</th></tr></thead><tbody>{body}</tbody></table>'
+            f'</div>\n  <p class="legend muted">Resources per config: the geometric mean over the {nw} workloads of '
+            f"VPR's counts.{tail}</p>\n")
+
+
 def front_caption(rows: list) -> str:
     """(a) of a family figure: one front config, or the front from the smallest area to the lowest latency."""
     n = sum(1 for c in rows if c["front"])
@@ -272,6 +338,52 @@ def adp_table(rows: list, tid: str = "t_cross") -> str:
     return (f'<div class="tablewrap"><table id="{tid}"><thead><tr><th>#</th><th>R × C</th><th>FC G<sub>ADP</sub></th>'
             '<th>attention G<sub>ADP</sub></th><th>d</th><th>FC G<sub>E</sub></th><th>attention G<sub>E</sub></th>'
             f'<th>front</th></tr></thead><tbody>{body}</tbody></table></div>')
+
+
+def geo_rows(cross: list) -> list:
+    """The cross-family score (user, 2026-10-28; experiment.md §5): g = sqrt(G_ADP in FC x G_ADP in attention), the
+    geometric mean of the two scores, each family weighted 1/2; rows by g, ties by name."""
+    if not cross:
+        raise ValueError("no config")
+    rows = [dict(config=c["config"], fc=c["G_FC"], att=c["G_ATT"], g=math.sqrt(c["G_FC"] * c["G_ATT"]), d=c["d"],
+                 front=c["front"]) for c in cross]
+    return sorted(rows, key=lambda r: (r["g"], r["config"]))
+
+
+def flip_weight(a: dict, b: dict) -> float | None:
+    """FC's weight w at which a and b tie on G_FC^w x G_ATT^(1 - w): above it the one better in FC wins, below it the
+    one better in attention; None when one is at least as good in both (no weight flips them)."""
+    lf, lt = math.log(a["fc"] / b["fc"]), math.log(a["att"] / b["att"])
+    if (lf < 0) == (lt < 0) or lf == 0 or lt == 0:
+        return None
+    return lt / (lt - lf)
+
+
+def geo_table(cross: list, nfc: int, nat: int, tid: str = "t_geo") -> str:
+    """g's ranking, how it is computed, and how the pick depends on FC's weight (user, 2026-10-28)."""
+    rows = geo_rows(cross)
+    dRank = {c["config"]: k + 1 for k, c in enumerate(sorted(cross, key=lambda c: c["d"]))}
+    body = "".join(f'<tr{" class=\"top\"" if k == 0 else ""}><td>{k + 1}</td><td>{cx(r["config"])}</td>'
+                   f'<td>{r["fc"]:.3f}</td><td>{r["att"]:.3f}</td><td>{r["g"]:.3f}</td>'
+                   f'<td>{dRank[r["config"]]}</td><td>{"yes" if r["front"] else ""}</td></tr>' for k, r in enumerate(rows))
+    a, b = rows[0], rows[1]
+    w = flip_weight(a, b)
+    wl = nfc / (nfc + nat)
+    perWl = {r["config"]: r["fc"] ** wl * r["att"] ** (1 - wl) for r in (a, b)}
+    if w is None:
+        flip = f"{cx(a['config'])} beats {cx(b['config'])} at any weight."
+    else:
+        hi, lo = (a, b) if a["fc"] < b["fc"] else (b, a)
+        flip = (f"The pick depends on how much FC counts: {cx(hi['config'])} wins while FC weighs more than "
+                f"{100 * w:.1f} %, {cx(lo['config'])} below that. One geometric mean over all {nfc + nat} workloads "
+                f"weighs FC {nfc}/{nfc + nat}: {cx(a['config'])} {perWl[a['config']]:.4f}, {cx(b['config'])} "
+                f"{perWl[b['config']]:.4f}{', a tie' if abs(perWl[a['config']] / perWl[b['config']] - 1) < 0.01 else ''}"
+                f". The distance d of the figure weighs attention more and picks "
+                f"{cx(min(cross, key=lambda c: c['d'])['config'])}.")
+    return f"""  <h2 id="h_geo">Across the families: one score per config</h2>
+  <p class="lede">The score is the geometric mean of a config's two G<sub>ADP</sub> scores, √(FC G<sub>ADP</sub> × attention G<sub>ADP</sub>), so each family counts half; the ranking sorts by it, lower is better. {flip}</p>
+  <div class="tablewrap"><table id="{tid}" class="ranks"><thead><tr><th>#</th><th>R × C</th><th>FC G<sub>ADP</sub></th><th>attention G<sub>ADP</sub></th><th>√(FC × attention)</th><th>rank by d</th><th>front</th></tr></thead><tbody>{body}</tbody></table></div>
+"""
 
 
 def compare_table(fam: str, la: dict, tid: str) -> str:
@@ -489,21 +601,22 @@ def main() -> int:
   <p class="lede">Which crossbar size, rows R × columns C, gives the lowest latency and area? Attention: {k['nAt']} builds of one head ({k['nShapes']} shapes × {k['nCfg']} configs), each placed and routed with three VTR seeds. FC: {k['nFc']} GEMV builds ({k['nFcShapes']} shapes × {k['nCfg']} configs), synthesized in the same sweep. {TILES} One notation throughout: on each workload, a config's value is divided by the worst config's value, so the worst config scores 1 and lower is better; G is the geometric mean of those scores over a family's workloads, G<sub>A</sub> for area, G<sub>D</sub> for latency, G<sub>E</sub> for energy and G<sub>ADP</sub> for area × latency. Per family the plot is G<sub>A</sub> against G<sub>D</sub>; across the families, each config's G<sub>ADP</sub> in FC is x and in attention y. The Pareto front is the set of configs that no other config beats on both axes. G<sub>E</sub> is shown beside the fronts and is not part of them.</p>
 </header>
 
+{tile_section()}
 {edap_vs_adp_section(la)}
 {la_section("fc", "FC", "dse_la_fc.png",
             f"FC: G_D against G_A for {k['nCfg']} crossbar configs with the Pareto front, then each config's area split and energy split as stacked bars",
             f"{nfc} workloads, M × K × N: 1 × 512 × 128, 1 × 2048 × 256, 1 × 256 × 512, 1 × 512 × 512. (a) {front_caption(la['fc']['configs'])} (b) Each config's area as its G<sub>A</sub> over the lowest config's (the lowest bar is 1), split into DPE tiles, CLBs and memory blocks (the VPR counts). (c) Its energy the same way (G<sub>E</sub>), split into the DPE passes, the CLB adds, the passes' block-RAM port traffic and the memory bytes (the simulator's ledger). The shares are the geometric mean of each part's share over the {nfc} shapes, scaled to 100 %, written in % of the bar. A part that is 0 on a shape has a geometric mean of 0: {absent_note(bd['fc'], 'area_split')}; {absent_note(bd['fc'], 'energy_split')}. {bold_caption(la['fc']['configs'])}",
-            la["fc"]["configs"], fc_reading())}
+            la["fc"]["configs"], resource_table(bd["fc"], "t_fc_res", nfc) + fc_reading())}
 {la_section("att", "Attention head", "dse_la_attention.png",
             f"Attention: G_D against G_A for {k['nCfg']} crossbar configs with the Pareto front, then each config's area split and energy split as stacked bars",
             f"{nat} workloads (n, d<sub>model</sub>, d): ViT-B/16 (256, 768, 64), DeiT-T (256, 192, 64), BERT-base (128, 768, 64), BERT-Tiny (128, 128, 64), JetFormer-150P (32, 64, 32), JetFormer-JetClass (128, 128, 16). (a) {front_caption(la['attention']['configs'])} (b) Each config's area as its G<sub>A</sub> over the lowest config's (the lowest bar is 1), split into DPE tiles, CLBs and memory blocks (the VPR counts). (c) Its energy the same way (G<sub>E</sub>), split into the DPE passes, the CLB adds and compares, the passes' block-RAM port traffic and the memory bytes (the simulator's ledger). The shares are the geometric mean of each part's share over the {nat} shapes, scaled to 100 %, written in % of the bar{(': ' + absent_note(bd['attention'], 'area_split') + '; ' + absent_note(bd['attention'], 'energy_split')) if absent_note(bd['attention'], 'area_split') or absent_note(bd['attention'], 'energy_split') else ''}. {bold_caption(la['attention']['configs'])}",
-            la["attention"]["configs"], att_reading())}
+            la["attention"]["configs"], resource_table(bd["attention"], "t_att_res", nat) + att_reading())}
 {analysis_section()}
 {critical_path_section()}
 {figure("cross", "Across the families: area-delay product", "dse_adp_cross.png",
         f"Attention G_ADP against the FC G_ADP for {k['nCfg']} crossbar configs, with the Pareto front",
         f"x = G<sub>ADP</sub> in FC, y = G<sub>ADP</sub> in attention; each is area × latency ÷ the largest on each workload, geometric mean over the family's workloads. Pareto front, from the best in FC to the best in attention: {front_text(la['adp']['cross']['configs'], 'G_FC')}. The circles mark equal distance d from the origin; the table is sorted by d. {cx(la['adp']['cross']['configs'][0]['config'])} (d = {la['adp']['cross']['configs'][0]['d']:.3f}) and {cx(la['adp']['cross']['configs'][1]['config'])} (d = {la['adp']['cross']['configs'][1]['d']:.3f}) are {100 * (la['adp']['cross']['configs'][1]['d'] / la['adp']['cross']['configs'][0]['d'] - 1):.2f} % apart: a tie.")}  {adp_table(la["adp"]["cross"]["configs"])}
-</section>
+{geo_table(la["adp"]["cross"]["configs"], nfc, nat)}</section>
 <div class="notes muted">
   <p>Latency = cycles ÷ Fmax. {seed_note()} Area counts CLBs, crossbar tiles and memory blocks from VPR. {memory_note(k)}</p>
   <p>The three panels side by side (for a paper): <code>v3/dse/results/adp/dse_la.pdf</code>. Scores: <code>v3/dse/results/adp/latency_area.json</code>. The earlier EDAP rankings stay in <code>v3/dse/results/edap/ranking_*.json</code>.</p>
@@ -587,7 +700,7 @@ def main_edap() -> int:
 <div class="notes muted">
   <p>{memory_note(k)}</p>
   <p>{seed_note()} Over the {k['nAt']} attention builds Fmax is {k['fmaxLo']:.0f}–{k['fmaxHi']:.0f} MHz. Latency = cycles ÷ Fmax; area counts CLBs, crossbar tiles and memory blocks from VPR.</p>
-  <p>Data: <code>v3/dse/results/attn_priced_results.csv</code>, <code>v3/dse/results/fc_priced_results.csv</code>, <code>v3/dse/results/edap/ranking_fc.json</code>, <code>v3/dse/results/edap/ranking_attention.json</code>, <code>v3/dse/results/edap/ranking_cross.json</code>.</p>
+  <p>Data: <code>v3/dse/results/new/attn_priced_results_new.csv</code>, <code>v3/dse/results/new/fc_priced_results_new.csv</code>, <code>v3/dse/results/edap/ranking_fc.json</code>, <code>v3/dse/results/edap/ranking_attention.json</code>, <code>v3/dse/results/edap/ranking_cross.json</code>.</p>
 </div>
 </div>
 <script>{SCRIPT}</script>
@@ -621,6 +734,53 @@ def _self_test() -> int:
     want("narrow_leads, tied at a boundary", narrow_leads({**g, "512x64": 0.48}, by), False)
     want("narrow_leads, a single width", narrow_leads({"128x64": 0.3}, {64: ["128x64"]}), False)
     want("narrow_leads, a wider window best", narrow_leads({**g, "512x256": 0.1}, by), False)
+    for R, C in CONFIGS:                               # the tile steps on every config
+        s = tile_steps(R, C)
+        want(f"tile {R}x{C}: H from the pins", s["h"], math.ceil(max(R + 7, C + 5) / 60))
+        want(f"tile {R}x{C}: the last step is the DSE's tile", (s["w"], s["h"]), area.footprint(R, C))
+        want(f"tile {R}x{C}: no step shrinks", s["wLogic"] <= s["w"] and s["logic"] < s["block"] <= s["w"] * s["h"],
+             True)
+        want(f"tile {R}x{C}: W is the fewest whole columns", (s["w"] - 1) * s["h"] < s["block"], True)
+        want(f"tile {R}x{C}: the block's growth is the crossbar's share",
+             abs(s["block"] / s["logic"] - 1 - s["xbarPct"] / 100) < 1e-12, True)
+    s = tile_steps(512, 64)
+    want("tile 512x64: the local crossbar adds a column", (s["h"], s["wLogic"], s["w"]), (9, 1, 2))
+    want("tile 512x64: the final tile over the logic", round(s["finalPct"]), 147)
+    s = tile_steps(64, 64)
+    want("tile 64x64: the local crossbar fits the slack", (s["h"], s["wLogic"], s["w"]), (2, 3, 3))
+    for R in (32, 1024):                               # outside COFFE's sweep
+        try:
+            fails.append(f"tile {R}x64: {tile_steps(R, 64)!r}, expected a ValueError")
+        except ValueError:
+            pass
+    want("tile section: one row per config", tile_section().count("<tr><td>"), len(CONFIGS))
+    xs = [dict(config="c", G_FC=0.4, G_ATT=0.6, d=0.72, front=False), dict(config="a", G_FC=0.1, G_ATT=0.5, d=0.51,
+          front=True), dict(config="b", G_FC=0.2, G_ATT=0.3, d=0.36, front=True)]
+    got = geo_rows(xs)
+    want("geo: order by g, not by d", [r["config"] for r in got], ["a", "b", "c"])
+    want("geo: g of a", round(got[0]["g"], 12), round(math.sqrt(0.1 * 0.5), 12))
+    scaled = geo_rows([{**x, "G_FC": 7 * x["G_FC"], "G_ATT": x["G_ATT"] / 3} for x in xs])
+    want("geo: no normalizer moves the order", [r["config"] for r in scaled], ["a", "b", "c"])
+    want("geo: the first is on the front", got[0]["front"], True)
+    tie = geo_rows([dict(config="z", G_FC=0.2, G_ATT=0.1, d=0, front=True),
+                    dict(config="y", G_FC=0.1, G_ATT=0.2, d=0, front=True)])
+    want("geo: a tie in g goes by name", [r["config"] for r in tie], ["y", "z"])
+    try:
+        fails.append(f"geo with no config: {geo_rows([])!r}, expected a ValueError")
+    except ValueError:
+        pass
+    w = flip_weight(got[0], got[1])                    # a: better in FC, b: better in attention
+    sc = lambda r, v: r["fc"] ** v * r["att"] ** (1 - v)
+    want("flip: the weights tie there", abs(sc(got[0], w) / sc(got[1], w) - 1) < 1e-12, True)
+    want("flip: FC's better wins above it", sc(got[0], w + 0.01) < sc(got[1], w + 0.01), True)
+    want("flip: attention's better wins below it", sc(got[1], w - 0.01) < sc(got[0], w - 0.01), True)
+    want("flip: symmetric in the pair", flip_weight(got[1], got[0]) == w, True)
+    want("flip: none when one dominates", flip_weight(got[0], got[2]), None)
+    want("flip: none on a tie in one family", flip_weight(got[0], {**got[1], "fc": got[0]["fc"]}), None)
+    want("geo table: one row per config", geo_table(xs, 4, 6).count("<tr"), len(xs) + 1)
+    want("geo table: no weight flips a dominating pair", "at any weight" in geo_table(
+        [dict(config="p", G_FC=0.1, G_ATT=0.1, d=0.1, front=True),
+         dict(config="q", G_FC=0.2, G_ATT=0.2, d=0.3, front=False)], 4, 6), True)
     print(f"results_page self-test: {'ALL PASS' if not fails else 'FAIL'}" + "".join(f"\n  {f}" for f in fails))
     return 0 if not fails else 1
 
