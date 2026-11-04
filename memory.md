@@ -13,12 +13,13 @@
   folder; log `work/dse/vtr_dse.log`); `dse/vtr/smoke.py --module dimm|head --point <name>` for one module;
   `dse_watch.py --pid`, `dse_resume.py --scan | --rerun`. Tools: VTR at `$VTR_ROOT` (default
   `/mnt/vault0/jiajunh5/vtr-verilog-to-routing`), iverilog, yosys. The 290 GB of run folders of the 2026-10-23/26 sweep
-  are in the author's folder under `v3/work/` (ignored), not in a clone; the frozen tables need none of them.
+  are on the author's machine in `/mnt/vault0/jiajunh5/nl-dpe-fpl-main-leftovers/v3/work/`, not in a clone; the frozen
+  tables need none of them.
 - Python 3.10+ and numpy for everything; matplotlib for the figures only.
 - `atlas/` (2026-11-03): the ATLAS flow as a submodule, branch `nl-dpe`; scope `docs/atlas_support.md`, decisions
-  `LEDGER.md` Open items 6. The author's folder `/mnt/vault0/jiajunh5/nl-dpe-fpl` checks out this branch; main's
-  leftover run outputs (old `dse/` runs, `archive/`, `benchmarks/`, `softmax_study/`, `rtl_flow/`, `v3/work/`) stay on
-  disk there, hidden by its local `.git/info/exclude`.
+  `LEDGER.md` Open items 6. The author's folder `/mnt/vault0/jiajunh5/nl-dpe-fpl` checks out this branch. Main's
+  gitignored run outputs, which a switch does not remove (old `dse/` runs, `archive/`, `benchmarks/`,
+  `softmax_study/`, `rtl_flow/`, `v3/work/`), were moved to `/mnt/vault0/jiajunh5/nl-dpe-fpl-main-leftovers/`.
 - `dse/data.py --check-old` compares `results/old/` with its git sources byte for byte (commits `5287081`, `958ce53`
   on `main`'s history); `attn_phases.py --write old` extracts the old simulator from git `958ce53` into `work/`.
 
