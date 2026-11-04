@@ -3,7 +3,9 @@
 ## The project in one line
 Which crossbar size $R \times C$ makes the best NL-DPE FPGA hard block for FC layers and for one head of textbook
 attention, for a paper comparing NL-DPE with Azure-Lily. The DSE is done (90 VTR builds, 2026-10-23/26;
-`dse/docs/experiment.md` §8–§9). The next stage is the simulator in `sim/` and the larger workloads it will price.
+`dse/docs/experiment.md` §8–§9). The current stage (2026-11-03) is an NL-DPE target for the ATLAS compilation flow
+(`atlas/`, the scope in `docs/atlas_support.md`); beside it, the simulator in `sim/` and the larger workloads it will
+price.
 
 ## Layout
 - `rtl/` the head's RTL: the `sim/` and `vtr/` twins, `tb/`, `oracle/`, `spec/`, `tools/` (`rtl/README.md`).
@@ -11,6 +13,8 @@ attention, for a paper comparing NL-DPE with Azure-Lily. The DSE is done (90 VTR
   published results (`sim/README.md`).
 - `dse/` the experiment: `space.py`, `vtr/`, `results/` (frozen), `run_all.sh`, `price.py`, `smoke.sh`, `show.py`,
   `docs/` (`dse/README.md`).
+- `atlas/` the ATLAS flow (`itsruthwik/atlas`) as a submodule, on its branch `nl-dpe`; `docs/` the documents that span
+  the folders (`atlas_support.md`).
 - `work/` runs and logs, gitignored. `LEDGER.md` status, decisions, open items. `memory.md` durable facts, settled
   decisions, pitfalls.
 
@@ -38,6 +42,10 @@ attention, for a paper comparing NL-DPE with Azure-Lily. The DSE is done (90 VTR
   go. General and simple, no over-engineering; camelCase, the RTL's parameter names (`N_E`, `B_kv`); a check only where
   a contract needs one. Its target is 10–15 % of the RTL's cycles, not equality (decision of 2026-10-28), and
   generality over workloads and operators. `sim/legacy/` is frozen apart from path fixes.
+- **ATLAS.** Edits inside `atlas/` go on its `nl-dpe` branch and are committed there first, then the gitlink here;
+  keep `atlas/.gitmodules` as upstream has it. No target code before D1 and D2 are decided (`LEDGER.md` Open items
+  6). `make setup` (the Keras-3 / TensorFlow venv) only on the user's go. Catapult, Questa and Vitis are not on this
+  machine: the HLS and cosim steps run elsewhere; gemm-ip-gen's Icarus tests and VTR run here.
 - **Docs first.** A parameter, workload or metric enters code only after it is in `dse/docs/` or `rtl/spec/`. One
   ledger. The attention row is a *head*, not a layer. Hardware numbers (cycles, Fmax, area) are estimates until a run
   backs them; say which run.
@@ -69,7 +77,7 @@ attention, for a paper comparing NL-DPE with Azure-Lily. The DSE is done (90 VTR
   `dse/results/workload/dse_workload_analysis.html`.
 
 ## History
-This branch is `main`'s `v3/` laid out as the three folders (2026-11-03). The earlier flows (`rtl_flow/`,
+This branch is `main`'s `v3/` laid out as the three folders (2026-11-03); the ATLAS stage joined it the same day. The earlier flows (`rtl_flow/`,
 `softmax_study/`), the DSE-era scripts, the paper material and the ledger's full log stayed on `main`
 (`main:v3/LEDGER.md`, `main:memory.md`); `git log --follow` crosses the renames. The pre-v3 history (the tag
 `v2-final`, the branch `att-kernel`) exists only in the author's clone.

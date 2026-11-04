@@ -13,8 +13,12 @@
   folder; log `work/dse/vtr_dse.log`); `dse/vtr/smoke.py --module dimm|head --point <name>` for one module;
   `dse_watch.py --pid`, `dse_resume.py --scan | --rerun`. Tools: VTR at `$VTR_ROOT` (default
   `/mnt/vault0/jiajunh5/vtr-verilog-to-routing`), iverilog, yosys. The 290 GB of run folders of the 2026-10-23/26 sweep
-  are in the author's `nl-dpe-fpl/v3/work/`, not in this checkout; the frozen tables need none of them.
+  are in the author's folder under `v3/work/` (ignored), not in a clone; the frozen tables need none of them.
 - Python 3.10+ and numpy for everything; matplotlib for the figures only.
+- `atlas/` (2026-11-03): the ATLAS flow as a submodule, branch `nl-dpe`; scope `docs/atlas_support.md`, decisions
+  `LEDGER.md` Open items 6. The author's folder `/mnt/vault0/jiajunh5/nl-dpe-fpl` checks out this branch; main's
+  leftover run outputs (old `dse/` runs, `archive/`, `benchmarks/`, `softmax_study/`, `rtl_flow/`, `v3/work/`) stay on
+  disk there, hidden by its local `.git/info/exclude`.
 - `dse/data.py --check-old` compares `results/old/` with its git sources byte for byte (commits `5287081`, `958ce53`
   on `main`'s history); `attn_phases.py --write old` extracts the old simulator from git `958ce53` into `work/`.
 
@@ -68,6 +72,10 @@
 - 2026-10-05 **Hardline**: fix VTR problems by editing the RTL only; the flow is a black box.
 
 ## Pitfalls
+- 2026-11-03 **`atlas/`'s submodule gemm-ip-gen is private** (`https://github.com/itsruthwik/gemm-ip-gen.git` in
+  `atlas/.gitmodules`): `git submodule update --init --recursive` fails on it and aborts the whole update, leaving the
+  other submodules cloned but not checked out. Before the nested update:
+  `git -C atlas config submodule.gemm-ip-gen.url git@github.com:itsruthwik/gemm-ip-gen.git` (local, on every clone).
 - `run_all.sh` rewrites the tracked files under `dse/results/` as it goes: run it on complete VTR tables only, or on a
   scratch copy. Restore a clobbered file with `git show HEAD:<path> > <path>`.
 - Parmys aborts on a depth-1 memory (a one-word array, `reg [I-1:0] m [0:0]`): keep arrays at depth ≥ 2 or make the

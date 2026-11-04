@@ -1,0 +1,4 @@
+[submodule "atlas"]
+	path = atlas
+	url = git@github.com:itsruthwik/atlas.git
+	branch = nl-dpe

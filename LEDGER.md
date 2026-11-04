@@ -6,9 +6,18 @@ with the branch `nifa++`.
 
 ## Status
 
+- **2026-11-03 (late), the ATLAS stage moves here** (you: "I want to continue the ATLAS work in the nifa++ branch",
+  then "I will use the nl-dpe-fpl folder and checkout to the nifa++"). The author's folder `nl-dpe-fpl` now checks
+  out `nifa++`; the worktree is gone; `main` gets no new work (its record: `75cea36`). `atlas/` is a submodule here
+  (`git@github.com:itsruthwik/atlas.git`, `branch = nl-dpe`; gitlink `f0bc14f` = atlas `main`), its branch `nl-dpe`
+  local on `f0bc14f` (not pushed), its submodules HGQ2 `39997df`, gemm-ip-gen `5c16690`, hls4ml-gemm `c002b0b`
+  (`origin/atlas`, nested ones included). gemm-ip-gen is private: a fresh clone needs the SSH override before the
+  nested update (`README.md`). The scope, written on `main` the same afternoon after reading both sides, is
+  `docs/atlas_support.md` (paths mapped to this layout); its decisions are Open items 6. Nothing designed or coded;
+  no `atlas/.venv`; Catapult, Questa and Vitis are not on this machine (iverilog, yosys, verilator and VTR are).
 - **2026-11-03, the branch `nifa++`: the tree laid out as `rtl/`, `sim/`, `dse/`** (you: "wrap up the code and upload
   to github so my collaborator will take on the new branch nifa++ without knowing the messy status of current
-  implementation"). From `main` at `30c7092`, in the worktree `/mnt/vault0/jiajunh5/nifa++`: 243 files moved out of
+  implementation"). From `main` at `30c7092` (built in a worktree, removed since): 243 files moved out of
   `v3/` (`git mv`, history kept), 633 legacy files dropped from the tree (`rtl_flow/`, `paper/`, `archive/`,
   `benchmarks/`, the root `dse/`, `softmax_study/`, `coffe_flow_22nm/`, `nl_dpe/`, `v1-v2/`, `docs/`, the root
   scripts; from v3 `PLAN.md`, `README.md`, `docs/architecture_page/`, `tools/{copies,f1_check,cleanup_*}`,
@@ -97,6 +106,7 @@ with the branch `nifa++`.
 | 2026-11-02 | **The result tables name their design, old or new, in the folder and in the file name.** `dse/results/new/` the live tables, the only ones the pipeline reads and writes; `dse/results/old/` the 40-bit port's, verbatim copies of git `5287081` / `958ce53` that nothing writes (`data.py --check-old`). `dse/data.py tablePath(table, design)` is the one place that knows the layout; derived outputs stay in `results/`. | user |
 | 2026-11-02 | **The workload page's final results rank by $\sqrt{ADP^{FC}\, ADP^{ATT}}$, unnormalized;** an attention head's latency is shown as three phases, fill + query tiles × cycles per query tile + drain (`experiment.md` §4.4), with no per-stage share of $T$ (the stages overlap). | user |
 | 2026-11-03 | **The branch `nifa++`:** three folders `rtl/` `sim/` `dse/`; the simulator in `sim/` is the default and the legacy one stays as `sim/legacy/`; the specs stay; `CLAUDE.md` and `memory.md` short and current; every DSE result stays. | user |
+| 2026-11-03 | **The ATLAS stage runs on `nifa++`:** `atlas/` is a submodule at the root (branch `nl-dpe`), the scope `docs/atlas_support.md`; the author's folder checks out `nifa++`; `main` gets no new work. | user |
 
 ## Open items
 
@@ -115,3 +125,22 @@ with the branch `nifa++`.
    2026-11-03, before the first commit of this branch.)
 5. The published pages (claude.ai artifacts) still show `main`'s paths in two text lines; republish from
    `dse/results/*/dse_results*.html` when convenient.
+6. **ATLAS support for NL-DPE (2026-11-03): the decisions before a design doc** (`docs/atlas_support.md` §5; the
+   flow, the seam and the gaps are its §1–§4).
+   - (a) **D1, the numerics (blocking).** atlas accepts a target only bit-exact against the HGQ2 golden: int32
+     accumulate, then a right shift by in_frac + w_frac − out_frac with RND / TRN and WRAP into 8 bits (the
+     attention benchmark's $Q$: a shift of 12). The `dpe` drains `trunc8` of the exact sum, no shift; the DIMM's
+     product uses the integer EXP / LOG forms. Options: A) a requant shift in the crossbar's output stage (a change
+     to the certified `dpe`, both twins, the model, the oracle); B) a wider drain and the shift in soft logic (a
+     port change); C) the target's own behavioral model as its golden, the HGQ2 comparison off for `nl_dpe`
+     (area, latency, energy; no accuracy claim); D) shift-0 HGQ2 models. Recommended: A for the weight-stationary
+     target, C for the DIMM (the only option there short of a redesign).
+   - (b) **D2, the fabric:** our auto layout (resource-sum area) or atlas's fixed 231 × 282 device at the common
+     core area (about 2.1 G MWTA; "fits" is a result); which configs first (128×64; 512×256 and 512×128; all 9).
+   - (c) **D3, the order:** phase 1 the weight-stationary `nl_dpe` target (fc, mlp, conv via im2col, the
+     projections) + the fabric + the runner hooks, gated by gemm-ip-gen's Icarus tests against our oracle and a VTR
+     run here (crossbars == $VH$ per layer); phase 2 the DIMM two-operand target (attention and transformer end
+     to end, the softmax in hls4ml's soft logic); phase 3 `sim/`'s kernels fed from the manifest beside VTR.
+     Docs first, on `atlas/`'s `nl-dpe` branch.
+   - (d) **D4, git:** push atlas's branch (`! git -C atlas push -u origin nl-dpe`; write access to
+     `itsruthwik/atlas`, else a fork and a new `url`); `make setup` for `atlas/.venv` (Keras-3 / TensorFlow).
