@@ -99,7 +99,8 @@ scripts/            run.py (gen | sim | vtr | sweep | table), mapping.py (shapes
                     (the VTR records of builds made before the move, with their provenance); the sweep at n = 2048:
                     build.py (the VTR builds), collect.py, dsp_cycles.py (the cycle model), head_sweep.py, page.py,
                     render_page.py (PNG files of the page, light and dark), mem_plan.py and mem_profiles.json (the
-                    memory of parallel builds against the time)
+                    memory of parallel builds against the time), overuse.py (where the overused wires of a
+                    failed route are, read-only)
 status.py           the state of the plan of exp.md section 3: points, seeds, caches
 tb/                 the testbenches (tb_*.v, int_sop_4.v), the checkers (check_*.py), the references and framing
                     (head_ref.py, forms.py, framing.py), the tests of the scripts (test_*.py)
