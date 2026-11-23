@@ -113,15 +113,28 @@ and the same for `nldpe.test_graph_check`, `nldpe.test_csim` and `nldpe.test_rtl
 - **The testbench data for Catapult (step 7).** The config example has no `InputData` and `OutputPredictions`; they
   will hold the graph check's inputs and the oracle's outputs.
 
-## Setup
+## Setup on a new machine
 
-`atlas/.venv` exists (`make setup`; rebuild only on the user's go). gemm-ip-gen is private; a fresh clone needs,
-before the nested update:
+The work is on four branches: `nifa++` of `github.com/codingMMax/nl-dpe-fpl`, and `nl-dpe` of
+`github.com/itsruthwik/atlas`, `gemm-ip-gen` and `hls4ml-gemm`. Each commit names the commits below it (nl-dpe-fpl
+names atlas's, atlas names the two submodules'), so all four branches must be on GitHub. gemm-ip-gen is private: its
+URL must be SSH before the nested update.
 
 ```
+git clone git@github.com:codingMMax/nl-dpe-fpl.git && cd nl-dpe-fpl
+git switch nifa++
 git submodule update --init atlas
 git -C atlas config submodule.gemm-ip-gen.url git@github.com:itsruthwik/gemm-ip-gen.git
 git -C atlas submodule update --init --recursive
+for r in atlas atlas/gemm-ip-gen atlas/hls4ml-gemm; do git -C $r switch nl-dpe; done
+cd atlas && make setup
 ```
 
-atlas's `.gitignore` has `configs*`: the files of `example/configs/nldpe/` need `git add -f`, as atlas's own did.
+The `switch` lines put each repository on its branch, at the commit that the repository above names. `make setup`
+makes `atlas/.venv` (Python 3.12, TensorFlow, Keras 3; HGQ2, hls4ml-gemm and gemm-ip-gen editable); give it
+`PIP_CACHE_DIR` and `TMPDIR` under `work/`. The check of the whole flow (it needs g++, iverilog and yosys):
+`.venv/bin/python example/nldpe/mlp.py --rtl --out-dir ../work/atlas/mlp`.
+
+To push new work, push bottom-up: hls4ml-gemm and gemm-ip-gen, then atlas, then nl-dpe-fpl. On this machine
+`atlas/.venv` exists; rebuild it only on the user's go. atlas's `.gitignore` has `configs*`: new files under
+`example/configs/nldpe/` need `git add -f`.

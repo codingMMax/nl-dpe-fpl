@@ -14,10 +14,10 @@ with the branch `nifa++`.
   `example/nldpe/`, `example/configs/nldpe/` added with `-f`, the two gitlinks), then this repository on `nifa++`
   (the gitlink, the plan, the IP design, the tutorial chart, `CLAUDE.md`, this ledger, `memory.md`). Left out: the
   `dse/` reorganization and the edits in `rtl/spec/`, `sim/` and `dse/vtr/`, which are other work and stay as they
-  were (staged or modified). **The push is yours** (the rule: the agent does not push). The three ATLAS remotes
-  are `itsruthwik`'s repositories and the `nl-dpe` branches exist only here: D4 (Open items 6 (d)) decides whether
-  they go there or to a fork. Until they are pushed, a clone of this repository cannot fetch the atlas commit its
-  gitlink names.
+  were (staged or modified). **The push is yours** (the rule: the agent does not push). Then your word: the
+  branches go to `itsruthwik`'s repositories as `nl-dpe` (D4, Decisions), and `docs/atlas_support.md` gained the
+  new-machine setup. Before the push none of the three remotes had `nl-dpe` (`git ls-remote`),
+  so a clone of this repository could not fetch the atlas commit its gitlink names.
 - **2026-11-22, the docs in their latest form; step 6 done: the core RTL and its Icarus check at 128×64.** On your
   word ("make sure the plan and design doc are both consistent ... delte the stale/old content. we just need to
   keep the latest form. once you done, do the RTL check using smallest crossbar size 128x64").
@@ -602,6 +602,7 @@ with the branch `nifa++`.
 | 2026-11-22 | **The user's flow; two decisions reversed.** The plan is `docs/atlas_support.md`. (a) The graph check on the Python simulator is back after convert, with values against the oracle and cycles per GEMM: it reverses "stage A dropped" (2026-11-10). (b) Each GEMM of the HLS code gets a C++ model of NL-DPE for C simulation, written after the Python simulator, in ATLAS's own `ccore` class (`tensor_slice` does the same; an `ac_blackbox` of our RTL for synthesis and cosim): it reverses "no C++ version of the simulator" (2026-11-05) and replaces the hybrid co-simulation (2026-11-10). | user ("yes, confirm both changes and write the new plan") |
 | 2026-11-22 | **The NL-DPE GEMM IP's design, `docs/atlas_nldpe_ip.md`, approved.** IP1: the mode reaches gemm-ip-gen through a one-line hook in hls4ml's writer (a node's `gemm_ip_annotation`) and the knob `Mode`. IP2: the flow stops after the package by `stop_after_package` in `run_atlas_flow.py`. IP3: the fused mode in RTL is preloaded by the wrapper after reset, with no change in `rtl/`. IP4: the black box takes whole rows ($8K$ bits in, $8N$ out), not bit planes. | user ("yes. go as recomemended") |
 | 2026-11-22 | **NL-DPE is invoked exactly as `tensor_slice`: the target `nldpe` with the knobs `Rows` and `Cols`.** `ATLASConfig.Model: {Target: nldpe, Rows: R, Cols: C}`, through `run_atlas_flow.py --config` or a script that calls `run_atlas_flow`; the generated project has `tensor_slice`'s files and places. It replaces the target names `nldpe_<R>x<C>` (2026-11-04). One size for a model. No `--package-only` option on atlas's command. | user ("we should use the exact same way of invoking or packing"; "we dont need the --package-only option") |
+| 2026-11-23 | **D4: the ATLAS work goes to `itsruthwik`'s repositories, branch `nl-dpe`.** atlas, and with it its submodules gemm-ip-gen and hls4ml-gemm (atlas's commit names theirs), each get the branch `nl-dpe`; nl-dpe-fpl's `nifa++` names atlas's commit. A new machine clones nl-dpe-fpl and switches the four repositories to their branches (`docs/atlas_support.md`, Setup). | user ("we should also push the changes to atlas a new branch \"nl-dpe\" so next time whenever I setup the repo in a new machine, I can just clone the nl-dpe-fpl and atlas then checkout both to the new branch") |
 
 ## Open items
 
@@ -662,8 +663,8 @@ with the branch `nifa++`.
      `work/archive/nldpe_v1_20261110.tar.gz`. **The plan of 2026-11-22 is `docs/atlas_support.md`** (Status,
      Decisions); next, its step 1 (plain ATLAS's tiny MLP, unchanged). Still open:
      D5's machine; your go for each Icarus and VTR launch.
-   - (d) **D4, git:** push atlas's branch (`! git -C atlas push -u origin nl-dpe`; write access to
-     `itsruthwik/atlas`, else a fork and a new `url`). `make setup` done 2026-11-04 on your go: `atlas/.venv`,
+   - (d) **D4, git: resolved 2026-11-23** (Decisions): the branch `nl-dpe` goes to `itsruthwik`'s atlas,
+     gemm-ip-gen and hls4ml-gemm; the new-machine setup is in `docs/atlas_support.md`. `make setup` done 2026-11-04 on your go: `atlas/.venv`,
      2.3 GB (Python 3.12.3, TensorFlow 2.21.0, Keras 3.15.1; hls4ml, HGQ2 and gemm-ip-gen editable from the
      submodules), exit 0, no errors, log `work/atlas/make_setup.log`.
    - (e) **The HLS tool:** steps 1–2 here, then a machine with the HLS tool (your call, 2026-11-03 night). The tool
