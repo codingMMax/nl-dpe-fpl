@@ -1,174 +1,127 @@
-# ATLAS support for NL-DPE — the scope (2026-11-03)
+# ATLAS support for NL-DPE — the plan
 
-Status: 2026-11-03, the scope after reading both sides; nothing designed or coded. The decisions it needs are §5
-(`LEDGER.md`, Open items 6). The user's ask: ATLAS (`atlas/`, the submodule; branch `nl-dpe`) gets "the support of DPE",
-i.e. an NL-DPE crossbar target in its compilation flow. This repository's `rtl/` and `sim/` stay the RTL, oracle and
-simulator reference.
+Status: 2026-11-23. Steps 1 to 6 are done; step 7 waits for a machine with Catapult. The code is committed on the
+`nl-dpe` branches of `atlas/`, `atlas/gemm-ip-gen` and `atlas/hls4ml-gemm`. The IP's design is
+`docs/atlas_nldpe_ip.md`; the history, the decisions and the commits are in `LEDGER.md`.
 
-## 1 What ATLAS is
+## Goal
 
-**The flow** (`atlas/run_atlas_flow.py`, `--config <hls4ml config>`; `atlas/docs/run_atlas_flow.md` is cited by the README
-but absent):
+A correct run of the ATLAS flow with NL-DPE in it: a Keras model and the crossbar size $R \times C$ go in; the HLS
+code with our NL-DPE IPs comes out, checked at the graph, in C++ and in RTL. First size 128×64; the flow is
+size-generic. First operators: GEMM (mode `identity`) and GEMM fused with ReLU (mode `relu`).
 
-1. **Frontend, `hls4ml-gemm/`** (a fork of hls4ml). It converts a Keras-3 / HGQ2 model (`-k3`; QKeras `-k2`, QONNX
-   `--qonnx`), and every layer with `Strategy: GEMM` (Dense, Conv1D/2D via an `Im2Col` node, EinsumDense, and the
-   attention einsums) becomes one canonical `Gemm` node $(M, K, N)$: A rows `[M, K]` one K-wide row per beat, B
-   `[N, K]` (column-major, the default) or `[K, N]` (`SecondOperandRowMajor`), C rows `[M, N]` one per beat
-   (`GEMM_IP_PATH.md`). `SplitAttentionHeads` turns $QK^\top$ / softmax / $PV$ into $H$ per-head lanes: two-operand
-   GEMMs $A = Q_h$, $B = K_h$ ($M = T_q$, $K = d_k$, $N = T_k$) and $A = P_h$, $B = V_h$ ($M = T_q$, $K = T_k$,
-   $N = d_v$), one softmax per head in soft logic (`GEMM_ATTENTION_TRANSFORMS.md`). `write()` emits the firmware C++,
-   the packed weights (`firmware/weights/<w>_gemm_{cols,rows}.{h,dat}`, exact integer codes) and the manifest
-   `gemm_config.json`, per GEMM: `gemm_m/k/n`, `type`, `interface` (stream | array), `weights_in_core` (True for
-   Dense / Conv / EinsumDense, False for the attention einsums), `weight_file` + `weight_layout`, `has_bias` + `bias`
-   (per column, baked into the IP), the input / weight / output / accum / bias precisions (`fixed<W,I,RND,WRAP>`
-   strings), `second_operand_row_major`, `clock_period_ns`, `part`, and the target knobs from the config's
-   `ATLASConfig` (`Model` / `LayerName`, `Target`, `Backend`).
-2. **Backend, `gemm-ip-gen/`:** `python -m gemm_ip --target T --tool catapult|vitis --config gemm_config.atlas.json
-   --output_dir gemm_pkg`. One package per GEMM: `<name>_core.v` (the RTL around the hard block), `<name>_gemm_ip.h`
-   (the hls4ml-native C++ model and the `ac_blackbox` binding of the core: `.entity(<name>_core)`,
-   `.outputs("c_row out_valid out_last")`, `.latency(1)`, `.start_name("en")`), `<name>_inst.cpp`, `<name>_tb.cpp`,
-   `run_catapult.tcl`; per design `gemm_ip_combined.h` (the dispatch behind `nnet::gemm_stream_const_weights`,
-   `gemm_stream`, `gemm_array[_const_weights]`), `integration_manifest.json`, `gemm_ip_sources.tcl`,
-   `catapult_gemm_blackboxes.tcl`. A target is `src/targets/<name>/{flow,geometry,rtl,golden,package}.py` behind the
-   `Target` contract (`base.py`: `geometry`, `emit_rtl`, `emit_behavioral`, `golden`, `package`, `verify`,
-   `rtl_test`, `knobs`, `weight_layouts`, `sources_tcl`, `finalize`) plus an entry in `gemm_ip/registry.py`
-   (`TARGETS`, `_IMPLS[(target, tool)]`, `_DEFAULT_TOOL`). Targets today: `tensor_slice` (an 8×8 int8 systolic
-   block, Catapult, the reference package), `cmvu` / `cmvu_v2` / `cmvu_v3` (`cmvu_mode1`, 4 / 8 / 16 × 8, Catapult),
-   `sop4` (`int_sop_accum_4`, Catapult), `mvau` (FINN's DSP58 MVU, Vitis), `generic` (soft logic, both tools).
-3. **The HLS build** (Catapult or Vitis): csim, csynth, RTL cosim (SCVerify / xsim); `results.json` holds the cosim
-   latency and interval measured from the VCD handshakes, the QoR rows, the verification verdicts.
-4. **VTR** (`vtr/run_vtr.py`): Catapult's `concat_rtl.v` through `iverilog -E -DSYNTHESIS` (the behavioral branches
-   drop), the hard block as a `(* blackbox *)` stub (`HARD_BLOCK_MODULES`, the parameter overrides commented out),
-   `ARCH_BY_TARGET`, channel width 300, `clock.sdc` = `create_clock -period 0 *` (ours too), VPR's block usage
-   (`RES_TOKENS`: io, clb, tensor_slice_top, memory, cmvu, dsp_top) and Fmax. `experiments/run_rf1.py` runs VPR
-   again with seeds 2, 3, 4 on the same netlist (`tools/vtr_seeds.py`); `run_sweeps.py` prices area as VPR's
-   "Total used logic block area" × 33,864 µm² per MWTA (our constant). `_HARDBLOCK_TARGETS` in `run_atlas_flow.py`
-   picks the arch; `FLOWS` in `experiments/tools/atlas_example.py` and `run_rf1.py` name the flows.
+## The flow
 
-**The fabrics** (`atlas/vtr/*.xml`): the same `k6FracN10LB_mem20K_complexDSP_customSB_22nm` base as ours, one file
-per hard block, every one a **fixed layout** 231 × 282 with memory and DSP columns and the hard block's band, sized
-so each fabric has about the same core area (cmvu 2,080.6 M, tensor_slice 2,127.0 M MWTA; the baseline 2,100.5 M).
-Ours (`dse/vtr/arch/nl_dpe_<R>x<C>_auto.xml`, 9 files) add the `dpe` model and the `wc` tile and use
-`auto_layout` (a `wc` column every 16; the grid grows to fit; area = the resource sum, `dse/docs/experiment.md` §5).
+| stage | tool | in | out | check |
+|---|---|---|---|---|
+| 1 Convert | hls4ml `convert` + our passes | the Keras model; $R \times C$ from the knobs `Rows` and `Cols` of the target `nldpe` | the annotated graph: each GEMM with $[M, K, N]$, its tiles, its mode, 8-bit codes; a GEMM and the ReLU after it fused into one node when $K \le R$ | the graph printed |
+| 2 Graph check | `atlas/nldpe/graph_check.py` on `sim/` (Python) | the annotated graph, its weights, 8 model inputs | per GEMM: the values of `Core.program(W, mode)` / `Core.run(x)` on each tile, and the cycles of `GEMM(core, K, N, mode).cycles(M)` | values equal to the oracle (`rtl/oracle/`); cycles printed |
+| 3 Write | hls4ml `write`, unchanged | the annotated graph | the firmware C++: each GEMM the call `nnet::gemm_stream_const_weights<in, out, config>(...)`, the rest regular hls4ml code; the weights; `gemm_config.json` with each GEMM's mode | — |
+| 4 IP generator | gemm-ip-gen, our target `nldpe` | `gemm_config.json` | per GEMM, `gemm_pkg/<layer>/`: the class `<layer>_ccore`, whose `run()` is our C++ model of NL-DPE in C simulation and an `ac_blackbox()` of `<layer>_core.v` in synthesis; the core RTL around `gemm_top` | the C simulation of the whole model (g++): each GEMM and the model output equal to stage 2; Icarus: each core equal to stage 2 |
+| 5 HLS | Catapult `build`: csim, synthesis, SCVerify cosim | the firmware and `gemm_pkg/` | the complete RTL, our core RTL inside each black box | cosim equal to csim (needs Catapult and Questa) |
+| 6 VTR | VTR, auto layout | the RTL | Fmax, area | the crossbar count equal to the graph's |
 
-**The benchmarks** (`atlas/experiments/benchmarks/`, HGQ2, 8-bit operands, clock 2 ns, RF 1): fc (Dense 64 → 16),
-conv1d, conv2d, mlp (64 → 32 → 16 → 8), cnn, attention (one head, $L = 12$, $D = 24$: Q / K / V / O projections
-12 × 24 × 24, $QK^\top$ 12 × 24 × 12, $PV$ 12 × 12 × 24), transformer (an encoder block: $L = 16$, $D = 16$, 2 heads
-of 8, FFN 16 → 32 → 16, residual add); every run is checked **bit-exact**: csim == cosim == the stored HGQ2 golden
-(`experiments/tools/golden.py`). Hand-written RTL baselines of mlp / cnn / transformer per hard block sit in
-`experiments/rtl-baseline/`. The shapes are small next to ours (FC $K$ 256–2048, $N$ 128–512; heads $d$ 16–64, $n$
-32–256).
+Stages 3 and 5 are ATLAS's own. Stage 4 follows ATLAS's own hard-block targets: `tensor_slice` writes the same
+`ccore` class, a C++ model for csim and its RTL for synthesis and cosim.
 
-## 2 What this repository has
+### How the flow is invoked
 
-- **The crossbar `dpe`** (`rtl/spec/xbar.md`): int8 weights $R \times C$ preloaded; one pass = 8 input bit planes
-  (`data_in` $R$ bits, `w_buf_en`, `MSB_SA_Ready`), $y = xW$ exact int32, the output form (REGULAR `trunc8(y)`,
-  ACTIVATION, EXP, LOG), 8 output planes (`data_out` $C$ bits, `reg_full`, `dpe_done`); 18 cycles alone, a pass every
-  10 back to back; P29 extent `ROWS_USED` / `COLS_USED`. Twins: `rtl/sim/dpe_nldpe.v` (the behavior model, the weights
-  written through the hierarchy, R8) and `rtl/vtr/dpe_blackbox.v` (the port contract; VTR maps bare `dpe` instances
-  onto the arch's `wc` tile, $R$ data pins in and $C$ out).
-- **`gemm_top`** (`rtl/spec/gemm.md`): $Y = \mathrm{trunc8}(XW)$, $V = \lceil K/R \rceil \times H = \lceil N/C \rceil$
-  tiles in lock-step, one row per pass, a bit-serial mod-256 tree over the $V$ row tiles; $M$ rows take
-  $10M + 8 + L_W$ cycles. The VTR twin instantiates bare `dpe` in a generate loop (the kernel pattern).
-- **`dimm_tile_top`** (`rtl/spec/dimm.md`): a two-operand product in the log domain, $C_{mn} = \sum_k
-  (-1)^{s_A \oplus s_B} \mathrm{EXP}(\mathrm{trunc8}(L_A + L_B))$, LOG converters on int8 ports, `TRANS_B`, slots and
-  jobs, $N_E$ EXP crossbars in slices of 16, NARROW.
-- **`softmax_online_top` + `softmax_online_acc`**, **`att_ctrl` / `att_head`**: the online softmax and the head
-  (`rtl/spec/softmax.md`, `rtl/spec/top.md`, `rtl/spec/architecture.md`); the DSE of `dse/docs/experiment.md` (9 configs,
-  6 heads, 4 FCs).
-- **The simulator** (`sim/`, the default; the RTL-exact one is `sim/legacy/`): `Core` / `CorePass` (the platform JSON, a pass's cycles and
-  energy), `kernel.py` (`GEMM`, `DIMM`, `Softmax`, `Rescale`: latency, interval, energy per unit from three timing
-  rules), `schedule.py` (`Schedule` of `Stage`s with `needs`: $T$, the critical path, busy, energy). General and
-  easy to use, 10–15 % on cycles (`LEDGER.md` Decisions, 2026-10-28).
-- **The VTR flow** (`dse/vtr/run_vtr.py`, `smoke.py`, `vtr_dse.py`): seeds 11 / 13 / 17, width 300, Parmys + ABC
-  once, VPR per seed, the elaboration check (crossbars and memories = the model's).
+As `tensor_slice` is. The target is the plain name `nldpe` in gemm-ip-gen's registry; the crossbar size is its
+knobs, required, one size for a model:
 
-## 3 The seam: NL-DPE as a gemm-ip-gen target
+```yaml
+ATLASConfig:
+  Model:
+    Target: nldpe
+    Rows: 128
+    Cols: 64
+```
 
-| atlas piece | NL-DPE counterpart | where |
-|---|---|---|
-| a target `nl_dpe`, tool catapult | `gemm_top`'s structure: $V \times H$ bare `dpe` tiles, one A row per pass, the tree; wrapped in atlas's stream protocol (`en`, `in_valid`, `out_valid`, one K-wide row in, one N-wide row out) | `gemm-ip-gen/src/targets/nl_dpe/`, `registry.py` |
-| the hard-block simulation model (`tensor_slice_int8_atlas.v`, `cmvu_mode1.sv`) | `rtl/sim/dpe_nldpe.v`, shipped once per package root (`finalize`, `sources_tcl` with `-exclude true`) | package root |
-| the VTR stub (`cmvu_mode1_vtr_blackbox.sv`) | `rtl/vtr/dpe_blackbox.v`; `HARD_BLOCK_MODULES` += `dpe`; `_vtr_inputs` collects it | `vtr/run_vtr.py`, `run_atlas_flow.py` |
-| the arch XML per hard block (`ARCH_BY_TARGET`, `RES_TOKENS`) | `dse/vtr/arch/nl_dpe_<R>x<C>_auto.xml` (§5 D2: one per config; the `wc` token) | `atlas/vtr/` |
-| the baked weights (a ROM in the core) | the crossbar cells: preloaded configuration. Simulation: an `ifndef SYNTHESIS` `$readmemh` into each `dpe`'s `weights` and `mode_q` (never the strobe, R8); VTR: nothing (the block is the configuration) | the generated core |
-| the knobs (`KFold` / `NFold`, `MFold` ...) | the config $R \times C$ selects the fabric; $V$, $H$ derive from $K$, $N$; `ROWS_USED` / `COLS_USED` from $K$, $N$ (P29); for a DIMM layer $N_E$ | `Target.knobs`, `ATLASConfig` |
-| the C++ model (`<name>_gemm_ip.h`) | the crossbar's integer math (`sim/core.py` `Core.run`, the oracle `rtl/oracle/nldpe_ref.py`) in the wrapper's RUN loop; bit-exact with the RTL for SCVerify | the generated header |
-| the timing model (`atlas/gemm-ip-gen/docs/wrapper_timing_model.md`) | the pass rule: first out at `drain_start` + $L_W$, interval 10 cycles per row | `geometry.py` |
-| the golden (`golden.py`, `atlas_example.compare_log`) | §4 D1 | |
-| the two-operand GEMMs ($QK^\top$, $PV$, `weights_in_core` False, B streamed per frame) | the DIMM (a second target, or a mode of `nl_dpe`): B into the slots, a job per frame | later |
-| the cost model (`results.json` cosim latency) | `sim/`'s `GEMM` / `DIMM` kernels fed from the manifest; the stages into a `Schedule` | later |
+- The command with a config file: `cd atlas && .venv/bin/python run_atlas_flow.py --config
+  example/configs/nldpe/mlp/config-files/mlp_nldpe_catapult_config.yml`. On this machine it stops at the build step
+  ("Catapult HLS installation not found"), after convert, write and gemm-ip-gen.
+- An example script that calls `run_atlas_flow(model, out_dir, hls_config, atlas_config, ...)`:
+  `example/nldpe/mlp.py [--R 128 --C 64 --M 1] [--check | --csim | --rtl] [--out-dir <folder>]`. `--check` adds
+  stage 2; `--csim` runs through stage 4 and adds the C simulation check; `--rtl` adds the RTL check in Icarus.
 
-The runner side is small: `_HARDBLOCK_TARGETS`, `ARCH_BY_TARGET` / `RES_TOKENS` / `HARD_BLOCK_MODULES`, `FLOWS`
-(`catapult-nldpe`), a `CATAPULT_NLDPE_CONFIG` per benchmark.
+`run_atlas_flow.py` loads our passes before convert when the target is `nldpe`; no other target has a graph pass.
+The generated project has the files and places of `tensor_slice`'s. Runs: `ATLAS_TF_LOG`, `TMPDIR` under `work/`
+and `PYTHONDONTWRITEBYTECODE=1`; with no `--out-dir`, a run goes to `atlas/outputs/` (ignored by git).
 
-## 4 The gaps
+### Stage 1: the tiling and the fusion
 
-1. **Numerics (blocking).** ATLAS accepts a target only bit-exact against the HGQ2 golden: an int32 accumulate,
-   then the layer's requantization, a right shift by in_frac + w_frac − out_frac with RND / TRN rounding and WRAP
-   overflow into an 8-bit output (the attention benchmark: inputs and weights `fixed<8,1>`, $Q$ `fixed<8,6>`: a
-   shift of 12). The `dpe` output stage is the ACAM form then `trunc8`: the **low** byte of the exact sum, no shift
-   (`rtl/spec/xbar.md` §1, v2's certified numeric contract). So a weight-stationary NL-DPE GEMM equals the golden
-   only when the shift is 0 (out_frac = in_frac + w_frac), which holds for no benchmark layer; and the DIMM's product
-   uses the integer EXP / LOG forms, a structural stand-in that is a matmul only with the real exp and log
-   (`rtl/spec/architecture.md` §2.2), so it matches no golden at all.
-2. **Two-operand GEMMs and the softmax.** $QK^\top$ and $PV$ are the DIMM, with its own ports (slots, jobs,
-   `TRANS_B`); atlas streams B per frame as beats. The online softmax and its accumulator have no atlas
-   counterpart: hls4ml keeps the softmax in soft logic (a table kernel per head), so a first NL-DPE attention in
-   atlas is projections + DIMMs + hls4ml's softmax, not `att_head`.
-3. **The fabric.** Ours is auto-layout, resource-sum area; atlas compares fabrics of equal core area on a fixed
-   device ("fits" is a result). The `wc` tile is 6–36 cells (`dse/docs/experiment.md` §5.1); a band of them replaces the
-   hard-block band.
-4. **Weights.** A `dpe` holds one $R \times C$ block; a layer with $K > R$ or $N > C$ needs $VH$ blocks, a layer with
-   $K \le R$ leaves $1 - K N / (R C)$ of the cells idle (fc 64 → 16 on 512×256: 0.8 %). The atlas benchmarks are
-   small; the paper's point is the larger shapes.
-5. **Tools.** Catapult, Questa and Vitis are not on this machine; iverilog, yosys, verilator and VTR
-   (`/mnt/vault0/jiajunh5/vtr-verilog-to-routing`) are. The target's packages, gemm-ip-gen's RTL tests
-   (`Target.rtl_test`, Icarus) and VTR run here; csim / csynth / cosim run where atlas's author runs them. No
-   `atlas/.venv` yet (`make setup` installs Keras-3 / TensorFlow; your go).
-6. **Clock.** atlas's HLS clock is 2 ns; our crossbar block's own limit is 2.14 ns pin to pin (450 MHz) and the
-   heads run at 70–130 MHz. VTR reports Fmax with an unconstrained clock on both sides, so the comparison holds; the
-   HLS schedule needs the blackbox's delay declared (`_blackbox_delay_ns`).
+- **One node per GEMM.** A GEMM stays one node and one IP call, as `gemm_top` holds all its crossbars; the tiling is
+  an annotation on the node.
+- **The tiles.** $K$ is cut into $V = \lceil K/R \rceil$ row tiles, rows $[iR, \min((i+1)R, K))$; $N$ into
+  $H = \lceil N/C \rceil$ column tiles, columns $[jC, \min((j+1)C, N))$. The last tile of each can be partial.
+  Crossbar $(i, j)$ holds $W$ on row tile $i$ and column tile $j$; the GEMM takes $V \times H$ crossbars. With
+  $V > 1$, the $V$ row tiles' 8-bit outputs add modulo 256, as `gemm_top`'s tree does, and the sum is
+  $\mathrm{trunc8}(XW)$.
+- **$M > 1$.** A Dense on $M$ rows of one model input is one `Gemm` with `gemm_m` $= M$: our multi-pass GEMM
+  $[M, K, N]$, $M$ passes through the same crossbars. The tiles and the fusion do not depend on $M$.
+- **The fusion.** A ReLU fuses into the GEMM before it when $V = 1$ ($K \le R$) and the ReLU is that GEMM's only
+  reader. The GEMM takes the mode `relu` and the ReLU node goes; each of the $H$ column tiles' ACAMs applies it. With
+  $V > 1$ an ACAM sees only a partial sum, so the GEMM keeps the mode `identity` and the ReLU stays in soft logic.
+- **The node's attributes.** `nldpe_mkn` $[M, K, N]$, `nldpe_k_tiles` and `nldpe_n_tiles` (the row and column
+  ranges), `nldpe_mode` (`identity` or `relu`), `nldpe_fused` (the ReLU's name or none), `gemm_ip_annotation` (the
+  mode, for the manifest). The output of a GEMM and of a soft-logic ReLU after it is a signed 8-bit code.
+- **Rejected.** A bias; weights or a GEMM input wider than a signed 8-bit code; a GEMM of two moving operands
+  (DIMM); a `Mode`, a second target or a second size in `ATLASConfig`.
 
-## 5 Decisions (yours) and the proposed order
+## Decisions in force
 
-- **D1, the numerics.** A) a requant shift in the crossbar's output stage before `trunc8` (a `shift_amount` as
-  tensor_slice has; a change to the certified `dpe`, both twins, the model, the oracle; the arch pins unchanged if
-  it is a parameter, +4 pins if a port): every 8-bit weight-stationary layer becomes exact. B) more than 8 output
-  bits per column drained, the shift and the rounding in the wrapper's soft logic (a port change, a wider tile).
-  C) the target's golden is its own behavioral model (gemm-ip-gen's per-target `golden.py` already works so for
-  the IP tests), `atlas_example`'s HGQ2 comparison off for `nl_dpe`: area, latency and energy, no accuracy claim.
-  D) HGQ2 models with shift-0 quantizers for the NL-DPE runs. For the attention core, C is the only option short
-  of a DIMM redesign. Recommended: A for the weight-stationary target, C for the DIMM.
-- **D2, the fabric.** Auto layout (ours) or atlas's fixed device at the common core area; which configs first
-  (128×64, the attention front; 512×256 and 512×128, FC's; or all 9).
-- **D3, the order.** Phase 1: the weight-stationary `nl_dpe` target (fc, mlp, conv via im2col, the projections
-  of attention / transformer), the fabric, the runner hooks; gates: gemm-ip-gen's Icarus tests against our oracle
-  (`rtl/oracle/nldpe_ref.py`, `gemm_ref.py`), a VTR run here with the crossbar count == $VH$ per layer. Phase 2: the
-  DIMM two-operand target, so the attention and transformer benchmarks run end to end on NL-DPE with hls4ml's
-  softmax. Phase 3: `sim/`'s kernels fed from the manifest beside VTR's numbers (the cost model of the
-  compiled design). Every phase is docs first, on the `nl-dpe` branch of `atlas/`.
-- **D4, git.** The submodule records `f0bc14f` (atlas `main`) on branch `nl-dpe`, which exists only locally until
-  you push it (`! git -C atlas push -u origin nl-dpe`, if you have write access to `itsruthwik/atlas`; else a fork
-  and a new `url` in `.gitmodules`). `.gitmodules` and the gitlink are committed on this branch (`nifa++`).
+The user's; do not re-raise.
 
-## 6 Setup record (2026-11-03)
+- **Reference.** Our oracle is the only reference; nothing is compared with Keras or HGQ2.
+- **ATLAS.** Its chain is used as it is: convert, write, gemm-ip-gen, build. Our IP is a gemm-ip-gen target, never a
+  bypass, invoked exactly as `tensor_slice` is: the target `nldpe` with the knobs `Rows` and `Cols`. Our code goes in
+  a subfolder of each module it extends; the passes go through hls4ml's public API and the config's `Flows`.
+- **Graph.** atlas's graph is annotated, with 8-bit codes at NL-DPE nodes. A GEMM with $M > 1$ rows is our
+  multi-pass GEMM, invoked as $[M, K, N]$. No bias.
+- **Fusion.** A GEMM and its activation are fused when $K \le R$. An unfused activation runs in soft logic, later on
+  a tile with identity weights.
+- **Checks before HLS.** The graph check on the Python simulator, with values against the oracle and cycles per
+  GEMM. Then the C simulation of the generated code, with a C++ model of NL-DPE behind each GEMM call. Then each
+  core's RTL in Icarus.
+- **RTL.** Our RTL is copied from `rtl/` and never rewritten without the user's approval.
+- **Tools.** HLS is Catapult; VTR runs an auto layout on `dse/vtr/arch/nl_dpe_<R>x<C>_auto.xml`.
+- **Steps.** Each step waits for the user's go and ends with a command that prints its result. The latency of a
+  whole model is left out; cycles are per GEMM.
 
-First added on `main` the same day, undone there, and added again on `nifa++` with the same commands and the
-same result.
+## Steps
 
-- `git submodule add git@github.com:itsruthwik/atlas.git atlas` (gitlink `f0bc14f`, `v0.1-33-gf0bc14f`;
-  `.gitmodules`: `url`, `branch = nl-dpe` via `git submodule set-branch`); in `atlas/`: `git switch -c nl-dpe`.
-- `gemm-ip-gen` is a private repository: its HTTPS URL in `atlas/.gitmodules` fails without credentials, and
-  `git submodule update --init --recursive` then aborts after cloning HGQ2 and hls4ml-gemm without checking them
-  out. The fix, local only (`.git/modules/atlas/config`, not versioned; needed again on a fresh clone):
-  `git -C atlas config submodule.gemm-ip-gen.url git@github.com:itsruthwik/gemm-ip-gen.git`, then the update
-  again. State: HGQ2 `39997df`, gemm-ip-gen `5c16690`, hls4ml-gemm `c002b0b` (all `origin/atlas`), with
-  hls4ml-gemm's nested `example-models`, `contrib/Coyote` (+ `network`) and `templates/catapult/ac_*` submodules.
-- A fresh clone of this repository needs the same override before the nested update:
+| step | work | check (the command prints) | status |
+|---|---|---|---|
+| 1 | Plain ATLAS's tiny MLP on `tensor_slice`, unchanged, through convert, write and gemm-ip-gen | the driver's stage lines and its stop at build; one C simulation here (g++) | done |
+| 2 | Stage 1: `atlas/nldpe/passes.py`, `models.py`; the example MLP 96 → 160 → 48 → 10 (`atlas/example/nldpe/mlp.py`): at 128×64, tiles 1×3 with the ReLU fused, 2×1 with the ReLU in soft logic, 1×1 | the annotated graph; `nldpe/test_passes.py` | done |
+| 3 | Stage 2: `atlas/nldpe/graph_check.py` (`--check`) | per GEMM: the weights and inputs, the simulator's values against the oracle (0 differ), the cycles; `nldpe/test_graph_check.py` | done |
+| 4 | The IP design doc, `docs/atlas_nldpe_ip.md` | the user's approval | approved |
+| 5 | Stage 4, C++: gemm-ip-gen `src/targets/nldpe/`; `atlas/nldpe/csim_check.py` (`--csim`) | per GEMM and for the model output: the C simulation against stage 2 (0 differ); `nldpe/test_csim.py` | done |
+| 6 | Stage 4, RTL: gemm-ip-gen `src/targets/nldpe/rtl.py` (`<layer>_core.v` around `gemm_top` copied from `rtl/`); `atlas/nldpe/rtl_check.py` (`--rtl`), Icarus at 128×64 | per GEMM: the core's rows against stage 2 (0 differ), the latency measured, the VTR core's crossbar count; `nldpe/test_rtl.py` | done |
+| 7 | Stages 5 and 6: Catapult, SCVerify cosim, VTR | cosim equal to csim; the crossbar count | waits for a machine with Catapult and Questa |
 
-  ```
-  git submodule update --init atlas
-  git -C atlas config submodule.gemm-ip-gen.url git@github.com:itsruthwik/gemm-ip-gen.git
-  git -C atlas submodule update --init --recursive
-  ```
+Tests (no pytest in `atlas/.venv`): `cd atlas && .venv/bin/python -m nldpe.test_passes --out-dir <work folder>`,
+and the same for `nldpe.test_graph_check`, `nldpe.test_csim` and `nldpe.test_rtl`.
+
+## Open points
+
+- **The HLS machine (step 7).** Catapult and Questa are not on this machine; where they run is open. Until then the
+  `ac_blackbox` branch of the header and the entry's loop under Catapult's scheduler are not run.
+- **The cycles.** Stage 2 gives the simulator's estimate (its target is 10–15 % of the RTL's cycles): a latency of
+  18 or 19. A core's RTL measures 20 or 21 calls in Icarus, 2 more for its row register and its output register; $M$
+  rows take $10(M - 1)$ more. A whole design's cycles come from step 7's cosim.
+- **The testbench data for Catapult (step 7).** The config example has no `InputData` and `OutputPredictions`; they
+  will hold the graph check's inputs and the oracle's outputs.
+
+## Setup
+
+`atlas/.venv` exists (`make setup`; rebuild only on the user's go). gemm-ip-gen is private; a fresh clone needs,
+before the nested update:
+
+```
+git submodule update --init atlas
+git -C atlas config submodule.gemm-ip-gen.url git@github.com:itsruthwik/gemm-ip-gen.git
+git -C atlas submodule update --init --recursive
+```
+
+atlas's `.gitignore` has `configs*`: the files of `example/configs/nldpe/` need `git add -f`, as atlas's own did.

@@ -3,9 +3,10 @@
 ## The project in one line
 Which crossbar size $R \times C$ makes the best NL-DPE FPGA hard block for FC layers and for one head of textbook
 attention, for a paper comparing NL-DPE with Azure-Lily. The DSE is done (90 VTR builds, 2026-10-23/26;
-`dse/docs/experiment.md` §8–§9). The current stage (2026-11-03) is an NL-DPE target for the ATLAS compilation flow
-(`atlas/`, the scope in `docs/atlas_support.md`); beside it, the simulator in `sim/` and the larger workloads it will
-price.
+`dse/docs/experiment.md` §8–§9). The current stage (2026-11-03) is NL-DPE support in the ATLAS compilation flow
+(`atlas/`): our RTL templates as IPs for GEMM, DIMM, softmax and activation inside atlas's HLS flow (ATLAS's chart
+`docs/atlas_tutorial.html`, the plan in `docs/atlas_support.md`; restarted from plain ATLAS on 2026-11-10); beside
+it, the simulator in `sim/` and the larger workloads it will price.
 
 ## Layout
 - `rtl/` the head's RTL: the `sim/` and `vtr/` twins, `tb/`, `oracle/`, `spec/`, `tools/` (`rtl/README.md`).
@@ -42,10 +43,35 @@ price.
   go. General and simple, no over-engineering; camelCase, the RTL's parameter names (`N_E`, `B_kv`); a check only where
   a contract needs one. Its target is 10–15 % of the RTL's cycles, not equality (decision of 2026-10-28), and
   generality over workloads and operators. `sim/legacy/` is frozen apart from path fixes.
-- **ATLAS.** Edits inside `atlas/` go on its `nl-dpe` branch and are committed there first, then the gitlink here;
-  keep `atlas/.gitmodules` as upstream has it. No target code before D1 and D2 are decided (`LEDGER.md` Open items
-  6). `make setup` (the Keras-3 / TensorFlow venv) only on the user's go. Catapult, Questa and Vitis are not on this
-  machine: the HLS and cosim steps run elsewhere; gemm-ip-gen's Icarus tests and VTR run here.
+- **ATLAS.** Restarted from plain ATLAS on 2026-11-10 (the user's call): the first build, flow v1 (steps 1–6 of the
+  plan `docs/atlas_phase1.md`, never committed), is archived in `work/archive/nldpe_v1_20261110.tar.gz` with a README
+  inside. The plan is `docs/atlas_support.md` (2026-11-22, the user's flow); each step waits for the user's go. Edits inside
+  `atlas/` and its submodules go on each repository's `nl-dpe` branch, committed bottom-up (hls4ml-gemm or
+  gemm-ip-gen, then atlas with its gitlinks, then the gitlink here); keep `atlas/.gitmodules` as upstream has it. Our
+  code goes in a subfolder of each module it extends (the IP target in gemm-ip-gen `src/targets/nldpe/`); the passes
+  go through hls4ml's public API and the config's `Flows`. Of 2026-11-22: the target is invoked exactly as
+  `tensor_slice` is (`run_atlas_flow.py --config`, or a script that calls `run_atlas_flow`): the plain name `nldpe`,
+  with the crossbar size in its knobs, `ATLASConfig.Model: {Target: nldpe, Rows: R, Cols: C}` (it replaces the names
+  `nldpe_<R>x<C>`). The flow (user, 2026-11-03):
+  Keras → hls4ml + our passes (label GEMM / DIMM / softmax / activation / other; fuse a GEMM with its activation when
+  $K \le R$; an unfused one runs in soft logic, later on an identity tile) → our RTL templates as IPs for those four,
+  hls4ml C++ for the rest → HLS → the complete RTL → VTR. Atlas's chain is used as it is (convert → write →
+  gemm-ip-gen → build), and our IP target is a gemm-ip-gen target, never a bypass (2026-11-06). The user's decisions
+  of 2026-11-04: the goal is a correct run of the ATLAS flow with NL-DPE in it; our oracle, a simple model of NL-DPE,
+  is the only reference, and nothing is compared with Keras; we annotate atlas's graph, with 8-bit codes at NL-DPE
+  nodes; one DPE size first, 128×64 (the flow is size-generic); **our RTL is always copied from `rtl/` and never
+  rewritten without the user's approval**; VTR runs an auto layout on a template with our tiles
+  (`dse/vtr/arch/nl_dpe_<R>x<C>_auto.xml`); HLS is Catapult. Of 2026-11-05: a GEMM with $M > 1$ rows per input is
+  our multi-pass GEMM, invoked as $[M, K, N]$ (one model input is $M$ passes back to back, row $m$ of $Y$ from pass
+  $m$); each step ends with a command that prints its result; the generated HLS code has each GEMM as an annotated
+  call to our NL-DPE IP, its fused activation in the annotation, the rest hls4ml's regular code; the latency of a
+  whole model is left for now. Of 2026-11-22 (the user's flow; it reverses "no C++ version of the simulator" of
+  2026-11-05 and the hybrid co-simulation and "stage A dropped" of 2026-11-10): two checks before HLS. The graph
+  check after convert: our runner invokes the `sim/` kernels (only read) on the annotated graph, values against the
+  oracle and cycles per GEMM. The C simulation after the IP generator: our gemm-ip-gen target writes, per GEMM,
+  ATLAS's `ccore` class, a C++ model of NL-DPE (after the Python simulator) for C simulation and an `ac_blackbox` of
+  our core RTL for synthesis and cosim, as ATLAS's own targets do. No IP code before its design doc. `atlas/.venv` exists (`make setup`, 2026-11-04); rebuild it only on the user's go. Catapult is not on this
+  machine; atlas's frontend, gemm-ip-gen (Python), iverilog and VTR run here.
 - **Docs first.** A parameter, workload or metric enters code only after it is in `dse/docs/` or `rtl/spec/`. One
   ledger. The attention row is a *head*, not a layer. Hardware numbers (cycles, Fmax, area) are estimates until a run
   backs them; say which run.
