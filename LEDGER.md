@@ -6,6 +6,15 @@ with the branch `nifa++`.
 
 ## Status
 
+- **2026-11-25, the ATLAS work on GitHub, branch `Max`.** Ruthwik made the branch `Max` in atlas (at `f0bc14f`)
+  and gave you write access to the submodules. On your word ("rename to Max everywhere"; "ruthwik give me writes
+  to all submodule here. try it."): the local branches `nl-dpe` of atlas, gemm-ip-gen and hls4ml-gemm are renamed
+  `Max` (the same commits); nl-dpe-fpl's `.gitmodules` says `branch = Max`; `CLAUDE.md`, the plan and the IP design
+  say `Max`. Pushed by the agent on that word (dry runs first), bottom-up: hls4ml-gemm `Max` = `f5b3873` (new),
+  gemm-ip-gen `Max` = `494206b` (new), atlas `Max` `f0bc14f..502bf31` (a fast-forward), then this repository's
+  `nifa++`. hls4ml-gemm's remote is SSH on this machine (it was HTTPS, which cannot ask for a user name here).
+  Before that, the push to hls4ml-gemm was refused (no write access) and atlas alone would not do: its commit names
+  the two submodules' commits.
 - **2026-11-23, the ATLAS work committed.** On your word ("lets wrap up the source files and edits we did and
   update the related docs. commit and push to github"). Before it: all four test files pass (14 + 9 + 13 + 12),
   the example passes all three checks (`work/atlas/final/`), `check_twins.py` passes. Bottom-up, each on its
@@ -603,6 +612,7 @@ with the branch `nifa++`.
 | 2026-11-22 | **The NL-DPE GEMM IP's design, `docs/atlas_nldpe_ip.md`, approved.** IP1: the mode reaches gemm-ip-gen through a one-line hook in hls4ml's writer (a node's `gemm_ip_annotation`) and the knob `Mode`. IP2: the flow stops after the package by `stop_after_package` in `run_atlas_flow.py`. IP3: the fused mode in RTL is preloaded by the wrapper after reset, with no change in `rtl/`. IP4: the black box takes whole rows ($8K$ bits in, $8N$ out), not bit planes. | user ("yes. go as recomemended") |
 | 2026-11-22 | **NL-DPE is invoked exactly as `tensor_slice`: the target `nldpe` with the knobs `Rows` and `Cols`.** `ATLASConfig.Model: {Target: nldpe, Rows: R, Cols: C}`, through `run_atlas_flow.py --config` or a script that calls `run_atlas_flow`; the generated project has `tensor_slice`'s files and places. It replaces the target names `nldpe_<R>x<C>` (2026-11-04). One size for a model. No `--package-only` option on atlas's command. | user ("we should use the exact same way of invoking or packing"; "we dont need the --package-only option") |
 | 2026-11-23 | **D4: the ATLAS work goes to `itsruthwik`'s repositories, branch `nl-dpe`.** atlas, and with it its submodules gemm-ip-gen and hls4ml-gemm (atlas's commit names theirs), each get the branch `nl-dpe`; nl-dpe-fpl's `nifa++` names atlas's commit. A new machine clones nl-dpe-fpl and switches the four repositories to their branches (`docs/atlas_support.md`, Setup). | user ("we should also push the changes to atlas a new branch \"nl-dpe\" so next time whenever I setup the repo in a new machine, I can just clone the nl-dpe-fpl and atlas then checkout both to the new branch") |
+| 2026-11-25 | **The ATLAS branches are `Max`, not `nl-dpe`.** Ruthwik made `Max` in atlas; the same name in gemm-ip-gen and hls4ml-gemm, and in nl-dpe-fpl's `.gitmodules`. It replaces the name of D4 (2026-11-23); the repositories stay `itsruthwik`'s. | user ("rename to Max everywhere") |
 
 ## Open items
 

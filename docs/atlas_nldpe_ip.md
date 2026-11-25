@@ -129,7 +129,7 @@ GEMM kernel gives 18 and 19: the core adds its row register and its output regis
 
 ## 6 Changes in ATLAS's own files
 
-Each on the repository's `nl-dpe` branch; all other code is ours. With them, plain ATLAS's `tensor_slice` example
+Each on the repository's `Max` branch; all other code is ours. With them, plain ATLAS's `tensor_slice` example
 gives the same manifest, firmware and package as before, byte for byte.
 
 | file | change | lines |

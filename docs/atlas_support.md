@@ -1,7 +1,7 @@
 # ATLAS support for NL-DPE — the plan
 
 Status: 2026-11-23. Steps 1 to 6 are done; step 7 waits for a machine with Catapult. The code is committed on the
-`nl-dpe` branches of `atlas/`, `atlas/gemm-ip-gen` and `atlas/hls4ml-gemm`. The IP's design is
+`Max` branches of `atlas/`, `atlas/gemm-ip-gen` and `atlas/hls4ml-gemm`. The IP's design is
 `docs/atlas_nldpe_ip.md`; the history, the decisions and the commits are in `LEDGER.md`.
 
 ## Goal
@@ -115,7 +115,7 @@ and the same for `nldpe.test_graph_check`, `nldpe.test_csim` and `nldpe.test_rtl
 
 ## Setup on a new machine
 
-The work is on four branches: `nifa++` of `github.com/codingMMax/nl-dpe-fpl`, and `nl-dpe` of
+The work is on four branches: `nifa++` of `github.com/codingMMax/nl-dpe-fpl`, and `Max` of
 `github.com/itsruthwik/atlas`, `gemm-ip-gen` and `hls4ml-gemm`. Each commit names the commits below it (nl-dpe-fpl
 names atlas's, atlas names the two submodules'), so all four branches must be on GitHub. gemm-ip-gen is private: its
 URL must be SSH before the nested update.
@@ -126,7 +126,7 @@ git switch nifa++
 git submodule update --init atlas
 git -C atlas config submodule.gemm-ip-gen.url git@github.com:itsruthwik/gemm-ip-gen.git
 git -C atlas submodule update --init --recursive
-for r in atlas atlas/gemm-ip-gen atlas/hls4ml-gemm; do git -C $r switch nl-dpe; done
+for r in atlas atlas/gemm-ip-gen atlas/hls4ml-gemm; do git -C $r switch Max; done
 cd atlas && make setup
 ```
 
@@ -135,6 +135,8 @@ makes `atlas/.venv` (Python 3.12, TensorFlow, Keras 3; HGQ2, hls4ml-gemm and gem
 `PIP_CACHE_DIR` and `TMPDIR` under `work/`. The check of the whole flow (it needs g++, iverilog and yosys):
 `.venv/bin/python example/nldpe/mlp.py --rtl --out-dir ../work/atlas/mlp`.
 
-To push new work, push bottom-up: hls4ml-gemm and gemm-ip-gen, then atlas, then nl-dpe-fpl. On this machine
+To push new work, push bottom-up: hls4ml-gemm and gemm-ip-gen, then atlas, then nl-dpe-fpl. A push needs the
+SSH URL in each repository (`git remote set-url origin git@github.com:itsruthwik/<name>.git`); hls4ml-gemm and HGQ2
+clone by HTTPS. On this machine
 `atlas/.venv` exists; rebuild it only on the user's go. atlas's `.gitignore` has `configs*`: new files under
 `example/configs/nldpe/` need `git add -f`.

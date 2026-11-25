@@ -14,7 +14,7 @@ it, the simulator in `sim/` and the larger workloads it will price.
   published results (`sim/README.md`).
 - `dse/` the experiment: `space.py`, `vtr/`, `results/` (frozen), `run_all.sh`, `price.py`, `smoke.sh`, `show.py`,
   `docs/` (`dse/README.md`).
-- `atlas/` the ATLAS flow (`itsruthwik/atlas`) as a submodule, on its branch `nl-dpe`; `docs/` the documents that span
+- `atlas/` the ATLAS flow (`itsruthwik/atlas`) as a submodule, on its branch `Max`; `docs/` the documents that span
   the folders (`atlas_support.md`).
 - `work/` runs and logs, gitignored. `LEDGER.md` status, decisions, open items. `memory.md` durable facts, settled
   decisions, pitfalls.
@@ -46,7 +46,7 @@ it, the simulator in `sim/` and the larger workloads it will price.
 - **ATLAS.** Restarted from plain ATLAS on 2026-11-10 (the user's call): the first build, flow v1 (steps 1–6 of the
   plan `docs/atlas_phase1.md`, never committed), is archived in `work/archive/nldpe_v1_20261110.tar.gz` with a README
   inside. The plan is `docs/atlas_support.md` (2026-11-22, the user's flow); each step waits for the user's go. Edits inside
-  `atlas/` and its submodules go on each repository's `nl-dpe` branch, committed bottom-up (hls4ml-gemm or
+  `atlas/` and its submodules go on each repository's `Max` branch, committed bottom-up (hls4ml-gemm or
   gemm-ip-gen, then atlas with its gitlinks, then the gitlink here); keep `atlas/.gitmodules` as upstream has it. Our
   code goes in a subfolder of each module it extends (the IP target in gemm-ip-gen `src/targets/nldpe/`); the passes
   go through hls4ml's public API and the config's `Flows`. Of 2026-11-22: the target is invoked exactly as
