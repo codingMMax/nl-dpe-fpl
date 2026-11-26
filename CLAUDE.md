@@ -70,8 +70,9 @@ it, the simulator in `sim/` and the larger workloads it will price.
   check after convert: our runner invokes the `sim/` kernels (only read) on the annotated graph, values against the
   oracle and cycles per GEMM. The C simulation after the IP generator: our gemm-ip-gen target writes, per GEMM,
   ATLAS's `ccore` class, a C++ model of NL-DPE (after the Python simulator) for C simulation and an `ac_blackbox` of
-  our core RTL for synthesis and cosim, as ATLAS's own targets do. No IP code before its design doc. `atlas/.venv` exists (`make setup`, 2026-11-04); rebuild it only on the user's go. Catapult is not on this
-  machine; atlas's frontend, gemm-ip-gen (Python), iverilog and VTR run here.
+  our core RTL for synthesis and cosim, as ATLAS's own targets do. No IP code before its design doc. `atlas/.venv` exists (`make setup`, 2026-11-04); rebuild it only on the user's go. Catapult and Questa are on
+  `en4230429l` (no yosys, no VTR there; the cosim of step 7 passed there, 2026-11-26); the first machine has iverilog,
+  yosys and VTR, and no Catapult.
 - **Docs first.** A parameter, workload or metric enters code only after it is in `dse/docs/` or `rtl/spec/`. One
   ledger. The attention row is a *head*, not a layer. Hardware numbers (cycles, Fmax, area) are estimates until a run
   backs them; say which run.

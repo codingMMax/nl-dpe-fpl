@@ -17,8 +17,8 @@
   tables need none of them.
 - Python 3.10+ and numpy for everything; matplotlib for the figures only.
 - `atlas/` (2026-11-03): the ATLAS flow as a submodule, branch `nl-dpe`; ATLAS's chart in `docs/atlas_tutorial.html`
-  (artifact `WJMnKP5zaCH7qsHUBEeLEk`), the plan `docs/atlas_support.md` (steps 1–6 done 2026-11-22; 7 = Catapult,
-  cosim, VTR, on another machine), the IP design `docs/atlas_nldpe_ip.md` (both docs hold the latest form only; the
+  (artifact `WJMnKP5zaCH7qsHUBEeLEk`), the plan `docs/atlas_support.md` (steps 1–6 done 2026-11-22; step 7: Catapult
+  and the SCVerify cosim passed 2026-11-26 on `en4230429l`, VTR not run), the IP design `docs/atlas_nldpe_ip.md` (both docs hold the latest form only; the
   history is in `LEDGER.md`). The rebuilt flow (committed 2026-11-23 on the `nl-dpe`
   branches: hls4ml-gemm `f5b3873`, gemm-ip-gen `494206b`, atlas `502bf31`; the remotes are `itsruthwik`'s, the
   user pushes): atlas `nldpe/{passes,models,graph_check,csim_check,rtl_check}.py` + `test_*.py` (no pytest: `cd atlas
@@ -35,7 +35,7 @@
   `tar -xzOf <tar> work/archive/nldpe_v1_20261110_wiring/README.txt`. Atlas's frontend (hls4ml-gemm `convert` +
   `write`) and gemm-ip-gen are Python only: they run here in `atlas/.venv` (`make setup`, 2026-11-04: Python 3.12,
   TensorFlow 2.21, Keras 3.15; run it with `PIP_CACHE_DIR` and `TMPDIR` under `work/`). HLS (Catapult only since
-  2026-11-04) is not on this machine: the driver's build step [3/3] raises "Catapult HLS installation not found"
+  2026-11-04) is on `en4230429l` only; without it the driver's build step [3/3] raises "Catapult HLS installation not found"
   after gemm-ip-gen, whatever the csim/synth flags; `--codegen-only` stops after write (read from the code,
   2026-11-10). A relative `OutputDir` in a config lands in `atlas/outputs/`; give an absolute one under `work/`. The
   author's folder `/mnt/vault0/jiajunh5/nl-dpe-fpl` checks out this branch; main's gitignored run outputs were moved
@@ -203,9 +203,17 @@
 - 2026-11-22 **The NL-DPE core RTL for ATLAS** (`targets/nldpe/rtl.py`): `gemm_top` has no clock enable, so the
   core runs in every clock and queues the rows in flight (`QD` $= \lceil$ `CORE_LAT` $/10 \rceil$) for the calls
   (`en`); `tensor_slice` freezes on `en` low. Measured in Icarus at 128×64: `CORE_LAT` $= 19 + L_W$ calls (20 / 21
-  / 22 for $V$ = 1 / 2 / 3), $M$ rows in $10(M - 1) +$ `CORE_LAT`. The simulation core runs with its folder as
-  the working folder (the `$readmemh` names are relative). yosys on the VTR core warns that it resizes the black
+  / 22 for $V$ = 1 / 2 / 3), $M$ rows in $10(M - 1) +$ `CORE_LAT`. A package's simulation core names its hex files by absolute path
+  (`gen_core(..., hex_dir=)`, 2026-11-26): SCVerify's Questa runs in the project folder, and with bare names the
+  weights stayed 0 and the first cosim failed (6 of 8 frames). yosys on the VTR core warns that it resizes the black
   box's `data_in` (default parameters of `(* blackbox *) dpe`): harmless for the crossbar count.
+- 2026-11-26 **Catapult on `en4230429l`**: `export MGC_HOME=/home/tools/siemens/catapult/Mgc_home`, `$MGC_HOME/bin` on
+  `PATH`, `$MGC_HOME/pkgs/dcs_gcc/gcc-13.4.0/lib64` on `LD_LIBRARY_PATH`; the license comes from
+  `SALT_LICENSE_SERVER`; Questa is `/opt/siemens/questasim/linux_x86_64`. No yosys and no VTR there, and
+  `atlas/.venv` is Python 3.11. The cosim: `cd atlas && .venv/bin/python ../work/atlas/cosim/make_tb.py`, then
+  `run_atlas_flow.py --config ../work/atlas/cosim/mlp_nldpe_cosim.yml --no-vtr` (about 5 minutes for the example
+  MLP). `nldpe.test_*` need an absolute `--out-dir`. ATLAS's "cosim vs csim" log check is weak (the testbench
+  writes the C outputs in both logs); read SCVerify's "comparison count" and "error count".
 - 2026-11-03 **`atlas/`'s submodule gemm-ip-gen is private** (`https://github.com/itsruthwik/gemm-ip-gen.git` in
   `atlas/.gitmodules`): `git submodule update --init --recursive` fails on it and aborts the whole update, leaving the
   other submodules cloned but not checked out. Before the nested update:

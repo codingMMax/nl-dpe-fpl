@@ -1,6 +1,7 @@
 # ATLAS support for NL-DPE — the plan
 
-Status: 2026-11-23. Steps 1 to 6 are done; step 7 waits for a machine with Catapult. The code is committed on the
+Status: 2026-11-26. Steps 1 to 6 are done. Of step 7, Catapult and the SCVerify cosim are done (the cosim equals the
+C simulation); VTR waits for the user's go. The code is committed on the
 `Max` branches of `atlas/`, `atlas/gemm-ip-gen` and `atlas/hls4ml-gemm`. The IP's design is
 `docs/atlas_nldpe_ip.md`; the history, the decisions and the commits are in `LEDGER.md`.
 
@@ -38,8 +39,8 @@ ATLASConfig:
 ```
 
 - The command with a config file: `cd atlas && .venv/bin/python run_atlas_flow.py --config
-  example/configs/nldpe/mlp/config-files/mlp_nldpe_catapult_config.yml`. On this machine it stops at the build step
-  ("Catapult HLS installation not found"), after convert, write and gemm-ip-gen.
+  example/configs/nldpe/mlp/config-files/mlp_nldpe_catapult_config.yml`. On a machine without Catapult it stops at the
+  build step ("Catapult HLS installation not found"), after convert, write and gemm-ip-gen.
 - An example script that calls `run_atlas_flow(model, out_dir, hls_config, atlas_config, ...)`:
   `example/nldpe/mlp.py [--R 128 --C 64 --M 1] [--check | --csim | --rtl] [--out-dir <folder>]`. `--check` adds
   stage 2; `--csim` runs through stage 4 and adds the C simulation check; `--rtl` adds the RTL check in Icarus.
@@ -98,20 +99,27 @@ The user's; do not re-raise.
 | 4 | The IP design doc, `docs/atlas_nldpe_ip.md` | the user's approval | approved |
 | 5 | Stage 4, C++: gemm-ip-gen `src/targets/nldpe/`; `atlas/nldpe/csim_check.py` (`--csim`) | per GEMM and for the model output: the C simulation against stage 2 (0 differ); `nldpe/test_csim.py` | done |
 | 6 | Stage 4, RTL: gemm-ip-gen `src/targets/nldpe/rtl.py` (`<layer>_core.v` around `gemm_top` copied from `rtl/`); `atlas/nldpe/rtl_check.py` (`--rtl`), Icarus at 128×64 | per GEMM: the core's rows against stage 2 (0 differ), the latency measured, the VTR core's crossbar count; `nldpe/test_rtl.py` | done |
-| 7 | Stages 5 and 6: Catapult, SCVerify cosim, VTR | cosim equal to csim; the crossbar count | waits for a machine with Catapult and Questa |
+| 7 | Stages 5 and 6: Catapult, SCVerify cosim, VTR | cosim equal to csim; the crossbar count | Catapult and cosim done 2026-11-26 (csim equal to the oracle on 8 inputs; SCVerify: 0 errors in 8 frames); VTR waits for the user's go |
 
 Tests (no pytest in `atlas/.venv`): `cd atlas && .venv/bin/python -m nldpe.test_passes --out-dir <work folder>`,
 and the same for `nldpe.test_graph_check`, `nldpe.test_csim` and `nldpe.test_rtl`.
 
 ## Open points
 
-- **The HLS machine (step 7).** Catapult and Questa are not on this machine; where they run is open. Until then the
-  `ac_blackbox` branch of the header and the entry's loop under Catapult's scheduler are not run.
+- **The machines.** Catapult (Ultra 2026.1_1) and Questa (2025.3_2) are on `en4230429l`, with g++ and iverilog; yosys
+  and VTR are not there. The first machine has iverilog, yosys and VTR, and no Catapult. On `en4230429l` the 3 tests
+  of `nldpe.test_rtl` that count crossbars with yosys cannot run; the other 10 pass.
+- **Stage 5, how it runs (step 7).** `work/atlas/cosim/make_tb.py` saves the example MLP, writes the graph check's 8
+  model inputs as `InputData` and the oracle's outputs as `OutputPredictions`, and writes a config with absolute
+  paths. Then `run_atlas_flow.py --config <that yml> --no-vtr`, with Catapult's `MGC_HOME`, `PATH` and
+  `LD_LIBRARY_PATH` set. The script is in `work/`, not in the repository yet.
+- **VTR (step 7).** Not run. It waits for the user's go, on a machine with VTR.
 - **The cycles.** Stage 2 gives the simulator's estimate (its target is 10–15 % of the RTL's cycles): a latency of
   18 or 19. A core's RTL measures 20 or 21 calls in Icarus, 2 more for its row register and its output register; $M$
-  rows take $10(M - 1)$ more. A whole design's cycles come from step 7's cosim.
-- **The testbench data for Catapult (step 7).** The config example has no `InputData` and `OutputPredictions`; they
-  will hold the graph check's inputs and the oracle's outputs.
+  rows take $10(M - 1)$ more. The whole example MLP at 128×64, measured in step 7's cosim at a 3 ns clock (run
+  `work/atlas/cosim/run2.log`): 71 cycles for one input, a new input every 26 cycles, 8 inputs in 253 cycles.
+- **The secondary check of ATLAS.** ATLAS compares two result logs after the cosim, and the testbench writes the C
+  outputs in both. SCVerify's comparison of the RTL with the C run is the check that counts.
 
 ## Setup on a new machine
 

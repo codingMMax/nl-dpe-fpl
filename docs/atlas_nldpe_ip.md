@@ -1,7 +1,7 @@
 # The NL-DPE GEMM IP for ATLAS — design
 
-Status: 2026-11-23, approved by the user. The C++ side and the core RTL are built, checked and committed (steps 5
-and 6 of `docs/atlas_support.md`). Catapult, its cosim and VTR (step 7) need a machine with the tools.
+Status: 2026-11-26, approved by the user. The C++ side and the core RTL are built, checked and committed (steps 5
+and 6 of `docs/atlas_support.md`). Catapult and its cosim passed on 2026-11-26 (step 7); VTR is not run yet.
 
 ## 1 Overview
 
@@ -125,7 +125,9 @@ GEMM kernel gives 18 and 19: the core adds its row register and its output regis
   `weights` from its hex file. Each time `rst` falls, the core sets each crossbar's `mode_q` (ACTIVATION for `relu`):
   `dpe` clears `mode_q` on reset and latches `nl_dpe_control` only on a weight strobe, which never comes. So
   `gemm_top`'s tie to REGULAR stays. The VTR core has no preload: the weights and the mode are configuration of the
-  hard block, as in the DSE builds. The simulator runs in the layer's folder, where the hex files are.
+  hard block, as in the DSE builds. The package's core names each hex file by its absolute path, fixed when
+  gemm-ip-gen writes the package: Icarus runs in the layer's folder and SCVerify's Questa in the project folder, and
+  both find the files. A package is not moved after it is written.
 
 ## 6 Changes in ATLAS's own files
 
@@ -149,14 +151,13 @@ keeps it.
 | the C++ model alone (`nldpe/test_csim.py`, a g++ harness) | the stream entry and `run()` against the oracle; I1 to I4 | $K \in \{1, R - 1, R, R + 1, 3R\}$, $N \in \{1, C, C + 1\}$, $M \in \{1 \ldots 4\}$; the largest sums; the fused byte 200 → −56; rows 9 calls apart stop the run |
 | the generated code in C (`nldpe/csim_check.py`, `--csim`) | hls4ml builds the project with the package (g++) and runs 8 inputs: each GEMM's output and the model output equal the graph check's values; the library's symbols prove that each `<L>_ccore` is linked in | $M$ = 1, 4, 64; 128×64, 64×64, 100×40; a planted wrong mode is caught; a library without the package is detected |
 | the core RTL in Icarus (`nldpe/rtl_check.py`, `--rtl`; `nldpe/test_rtl.py`), at 128×64 | per GEMM, the rows the model inputs give it: `c_row` equal to the graph check's values, `out_valid` `CORE_LAT` calls after `in_valid`, `out_last` on row $M - 1$, no error flag; the VTR core: its crossbar count by yosys, no runtime product by `lint_rtl.py` | $V \in \{1, 2, 3\}$, $H \in \{1, 2, 3\}$, both modes, $M$ = 1, 4, 64; the largest sums; `en` stalls of 1 to 200 clocks at 7 places; rows 17 calls apart; a reset at 5 places in a row (the fused mode holds after it); rows 9 calls apart raise the error flag; a wrong weight in a preload file is caught |
-| Catapult (step 7) | csim = cosim (SCVerify); VTR's crossbar count = the graph's | — |
+| Catapult (step 7): csim, synthesis, SCVerify with Questa | the generated C++ with `<L>_ccore` equal to the oracle; the complete RTL (Catapult's RTL around each `<L>_core.v`, `gemm_top` and `dpe`) equal to the C run, frame by frame | the example MLP at 128×64, $M = 1$, the graph check's 8 inputs: 0 errors in 8 frames; the preload and the fused mode after reset hold under Questa |
+| VTR (step 7, not run yet) | the crossbar count equal to the graph's | — |
 
 ## 8 Risks and gates
 
 | risk | gate | response |
 |---|---|---|
-| Catapult does not accept a black-box port of $8K$ bits (16,384 at $K = 2048$) | the first Catapult run | feed the $V$ lanes over $V$ calls |
-| the entry's `RUN` loop does not schedule in Catapult (only its C simulation runs here) | the first Catapult run | a free-running body for synthesis, as `tensor_slice` has |
-| SCVerify does not run the core's preload (the `initial` block, the mode after reset, the hex files' folder) | the first cosim | the preload moves into a simulation-only module |
 | the queue's flip-flops cost too much area at large $N$ | VTR's first build | a shorter queue with a proven bound on stalls, or rows fed `CORE_LAT` calls apart |
-| the black box's area and delay for Catapult are `tensor_slice`'s rule, not ours | the first Catapult run | values from our VTR builds |
+| the black box's area and delay for Catapult are `tensor_slice`'s rule, not ours | VTR's first build | values from our VTR builds |
+| a black-box port of $8K$ bits is accepted at $K = 96$ (768 bits) only; $K = 2048$ gives 16,384 bits | the first Catapult run of a large GEMM | feed the $V$ lanes over $V$ calls |

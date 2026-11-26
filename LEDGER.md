@@ -6,6 +6,27 @@ with the branch `nifa++`.
 
 ## Status
 
+- **2026-11-26, step 7: the C-RTL co-simulation passes.** On your word ("run the C-RTL co-simulation for atlas
+  flow"), on `en4230429l`, the machine with Catapult Ultra 2026.1_1 and Questa 2025.3_2 (D5).
+  - **The run** (`work/atlas/cosim/`): `make_tb.py` saves the example MLP 96 → 160 → 48 → 10, writes the graph
+    check's 8 model inputs and the oracle's outputs as the testbench data, and writes the config; then
+    `run_atlas_flow.py --config mlp_nldpe_cosim.yml --no-vtr` (128×64). The C simulation is the generated HLS code
+    with our C++ model in each `<L>_ccore`. The RTL simulation is Catapult's RTL with `<L>_core.v`, `gemm_top` and
+    `dpe` in each black box.
+  - **The first run failed** (`run.log`): SCVerify found 6 wrong frames of 8, the RTL's outputs all 0. Questa runs
+    in the project folder and did not find the 6 hex files, which the core named without a folder. The fix, on your
+    go: gemm-ip-gen writes each hex file's absolute path into the package's core (`gen_core(..., hex_dir=)`,
+    `flow.py`); the design doc §5 says so.
+  - **The second run passed** (`run2.log`): the C simulation equals the oracle on the 8 inputs (0 of 80 values differ);
+    synthesis passed in 1 min 12 s; SCVerify compared 8 frames and found 0 errors. **Measured at a 3 ns clock: 71
+    cycles for one input, a new input every 26 cycles, 8 inputs in 253 cycles.** Three risks of the design doc are
+    closed: Catapult accepts the black-box port ($8K$ = 768 bits here), it schedules the entry's `RUN` loop, and the
+    preload and the fused mode after reset hold under Questa.
+  - **Tests.** `nldpe.test_rtl` has a new test: a core with bare file names fails from another folder, and the
+    package's core with absolute paths equals the oracle there (`rtl_check.simulate` gained `run_dir`). On this
+    machine 10 of 13 pass (`work/atlas/cosim/test_rtl4.log`); the other 3 need yosys, which is not installed here.
+  - Not done: VTR (your go, and a machine with VTR); `make_tb.py` is in `work/`, not in a repository; ATLAS's QoR
+    parse printed "no report dir" for Catapult.
 - **2026-11-25, the ATLAS work on GitHub, branch `Max`.** Ruthwik made the branch `Max` in atlas (at `f0bc14f`)
   and gave you write access to the submodules. On your word ("rename to Max everywhere"; "ruthwik give me writes
   to all submodule here. try it."): the local branches `nl-dpe` of atlas, gemm-ip-gen and hls4ml-gemm are renamed
@@ -671,14 +692,14 @@ with the branch `nifa++`.
      the minimum atlas flow (Status, Decisions); step 6, stage B, the hybrid co-simulation, done the same day
      (Status). **Restarted from plain ATLAS on 2026-11-10** (Status, Decisions): steps 1–6 and the plan archived in
      `work/archive/nldpe_v1_20261110.tar.gz`. **The plan of 2026-11-22 is `docs/atlas_support.md`** (Status,
-     Decisions); next, its step 1 (plain ATLAS's tiny MLP, unchanged). Still open:
-     D5's machine; your go for each Icarus and VTR launch.
+     Decisions); next, its step 1 (plain ATLAS's tiny MLP, unchanged). Step 7's Catapult and cosim passed on
+     2026-11-26 (Status). Still open: the VTR stage of step 7; your go for each Icarus and VTR launch.
    - (d) **D4, git: resolved 2026-11-23** (Decisions): the branch `nl-dpe` goes to `itsruthwik`'s atlas,
      gemm-ip-gen and hls4ml-gemm; the new-machine setup is in `docs/atlas_support.md`. `make setup` done 2026-11-04 on your go: `atlas/.venv`,
      2.3 GB (Python 3.12.3, TensorFlow 2.21.0, Keras 3.15.1; hls4ml, HGQ2 and gemm-ip-gen editable from the
      submodules), exit 0, no errors, log `work/atlas/make_setup.log`.
    - (e) **The HLS tool:** steps 1–2 here, then a machine with the HLS tool (your call, 2026-11-03 night). The tool
-     is Catapult (your call, 2026-11-04, Decisions); the machine is yours to name (D5). Stages A–C of (c) run here.
+     is Catapult (your call, 2026-11-04, Decisions); the machine is `en4230429l` (D5, 2026-11-26). Stages A–C of (c) run on the first machine.
    - (f) **The bias and the activations:** activations are resolved (your call: every activation is a new ACAM
      form, a case in `nldpe_ref.acam_transform` and `dpe_nldpe.v`, the form field widened from 2 bits; spec first,
      `rtl/spec/xbar.md`). The bias is resolved (2026-11-04, Decisions): no bias in the flow, every example
