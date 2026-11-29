@@ -207,6 +207,19 @@
   (`gen_core(..., hex_dir=)`, 2026-11-26): SCVerify's Questa runs in the project folder, and with bare names the
   weights stayed 0 and the first cosim failed (6 of 8 frames). yosys on the VTR core warns that it resizes the black
   box's `data_in` (default parameters of `(* blackbox *) dpe`): harmless for the crossbar count.
+- 2026-11-29 **The one-folder ATLAS example** `atlas/example/nldpe/mlp_flow/` (user's layout): `./run.sh`
+  [`--new-inputs`]; `input/` = all inputs, `output/` = HLS C++ + `rtl/myproject_{sim,vtr}.v` (complete design, one
+  file each) + `summary.txt`, in git, always one complete Catapult run; `out/` ignored. The core RTL is
+  `gemm_<R>x<C>_<K>_<N>` (user: no layer names in RTL), one per shape, instance parameters `M`, `MODE`, `WSET`
+  (`ac_blackbox().parameter()`); preload files `weights/w<WSET>_<v>_<h>.hex`. The C++ header, class and entry of a
+  GEMM are `gemm_<R>x<C>_<K>_<N>_w<WSET>` (`.h`, `_ccore`, `_stream_const_weights`; user: no layer names in file
+  names); the manifest maps a layer to them (`header`, `ccore`). Without Catapult `run.py` prints `[ERROR] No Catapult
+  backend found on this machine`, lists the files of the run and exits 1. The testbench writes C outputs into
+  `rtl_cosim_results.log` too: never report it as an RTL check.
+- 2026-11-29 **Catapult reads `ac_blackbox().verilog_files(...)` relative to the C++ header's folder**: a core
+  outside that folder gives "Concat netlist is incomplete" and SCVerify's make stops ("No rule to make target"). The
+  nldpe header names its core by absolute path. `ac_blackbox().parameter(name, int)` works: Catapult writes
+  `#(.M(32'sd1), ...)` on the instance.
 - 2026-11-26 **Catapult on `en4230429l`**: `export MGC_HOME=/home/tools/siemens/catapult/Mgc_home`, `$MGC_HOME/bin` on
   `PATH`, `$MGC_HOME/pkgs/dcs_gcc/gcc-13.4.0/lib64` on `LD_LIBRARY_PATH`; the license comes from
   `SALT_LICENSE_SERVER`; Questa is `/opt/siemens/questasim/linux_x86_64`. No yosys and no VTR there, and

@@ -6,6 +6,49 @@ with the branch `nifa++`.
 
 ## Status
 
+- **2026-11-29, the ATLAS example in one folder; the cores named by their shape.** On your word ("a standalone
+  self-contained folder ... the generated catapult C++, config files, our reusable IP files and final generated RTL";
+  then "lets just use the name: gemm_{rows}x{cols}_{k}_{n}.v and no more fc1 fc2 and fc3"; "reorg the folder
+  mlp_flow/ to be more clean"). Decisions in Decisions.
+  - **The cores.** gemm-ip-gen writes one core module for each GEMM shape, `gemm_<R>x<C>_<K>_<N>`, in
+    `gemm_pkg/rtl_sim/` and `rtl_vtr/`. Each instance gets `M`, `MODE` and `WSET` through `ac_blackbox().parameter()`
+    (Catapult accepts integer parameters, `ac_blackbox.h`). `WSET` is the GEMM's index in the model (a knob that
+    `normalize_config` sets); the simulation core reads `weights/w<WSET>_<v>_<h>.hex`. The design doc §2.3, §3 and
+    §5 say so. Tests: `test_rtl` 13 of 16 here (the 3 others need yosys), with 3 new tests (two weight sets and both
+    modes on one module; bad parameters stop the simulation; a model with two GEMMs of one shape gets one core file
+    and each instance equals the simulator); `test_csim` 13 of 13 (WSET in model order); `test_passes` 14,
+    `test_graph_check` 9 (`work/atlas/names/`).
+  - **The folder** `atlas/example/nldpe/mlp_flow/`: `input/` (`config.yml`, `model.keras`, `tb_input.npy`,
+    `tb_output.npy`), `run.sh`/`run.py`, `out/` (ignored), `output/` (in git): `hls/` (the HLS C++ and the GEMM
+    headers), `rtl/myproject_sim.v` and `rtl/myproject_vtr.v` (each the complete design in one file: Catapult's RTL,
+    the cores, `gemm_top` and `dpe` from `rtl/sim` or `rtl/vtr`), `rtl/weights/`, `summary.txt`. Without Catapult
+    a run leaves `output/` unchanged. You removed the old layout (`config/`, `ip/`, `view/`) with
+    `work/atlas/mlp_flow/clean_old_layout.py --go`.
+  - **The headers** (your word: "change the header names"). A GEMM's C++ header, class and stream entry are
+    `gemm_<R>x<C>_<K>_<N>_w<WSET>` (`.h`, `_ccore`, `_stream_const_weights`), at the package root; the manifest maps
+    each layer to its `header` and `ccore`. No file name holds a layer name now. Catapult's own stage modules in
+    `rtl.v` (`gemm_fc1_stage`, ...) keep hls4ml's layer names. `run.py` lists each file of the run with its folder;
+    without Catapult it prints `[ERROR] No Catapult backend found on this machine`, lists the files in
+    `out/project/` and exits 1 (run with `MGC_HOME=/nonexistent`: `output/` unchanged). Catapult run
+    (`work/atlas/hdr/run_catapult.log`): the same checks pass (csim 0 of 80, SCVerify 8 frames 0 errors, latency 71,
+    interval 26); both single files compile alone. Tests: `test_csim` 14 of 14 (new: the header names, the dispatch
+    and `verify`), `test_rtl` 13 of 16 (the 3 others need yosys), `test_passes` 14, `test_graph_check` 9
+    (`work/atlas/hdr/`). You removed the 3 old headers in `output/hls/` with
+    `work/atlas/mlp_flow/clean_old_headers.py --go`.
+  - **For the other machine.** `run.py` writes the folder's paths in `output/` relative to the folder (no local path;
+    run `work/atlas/hdr/run_portable.log`, the same checks pass). Committed: gemm-ip-gen `bf96819`, atlas `fab9d3a`.
+    VTR of `output/rtl/myproject_vtr.v` (one root module, `myproject`; `gemm_top` and `dpe_blackbox` equal to
+    `rtl/vtr/`) is not run yet: a copy under `work/`, `dse/vtr/run_vtr.py`, arch `nl_dpe_128x64_auto.xml`, and the
+    gate of 6 `dpe` blocks in VPR.
+  - **The run** (`work/atlas/mlp_flow/run4.log`, `output/summary.txt`): 3 core modules, one for each shape, with
+    `#(M, MODE, WSET)` = (1, 1, 0), (1, 0, 1), (1, 0, 2) in Catapult's `rtl.v`; the 4 IP copies equal to `rtl/` byte for
+    byte; csim 0 of 80 outputs differ from the oracle; SCVerify 8 frames, 0 errors; latency 71 cycles, interval 26 at
+    3 ns. `myproject_sim.v` and `myproject_vtr.v` each compile alone in Icarus (no simulation); the VTR file has 6
+    `dpe` instances. The first run of the new names failed: Catapult reads `.verilog_files` relative to the header's
+    folder, so the black box now names its core by absolute path.
+  - **A correction.** The summary line "cosim: 0 differ from the oracle" of the first folder runs was not an RTL
+    check: the testbench writes the C outputs into `rtl_cosim_results.log` too. The RTL check is SCVerify's
+    comparator (RTL = C, frame by frame), with C = oracle; the line is gone.
 - **2026-11-26, step 7: the C-RTL co-simulation passes.** On your word ("run the C-RTL co-simulation for atlas
   flow"), on `en4230429l`, the machine with Catapult Ultra 2026.1_1 and Questa 2025.3_2 (D5).
   - **The run** (`work/atlas/cosim/`): `make_tb.py` saves the example MLP 96 → 160 → 48 → 10, writes the graph
@@ -634,6 +677,7 @@ with the branch `nifa++`.
 | 2026-11-22 | **NL-DPE is invoked exactly as `tensor_slice`: the target `nldpe` with the knobs `Rows` and `Cols`.** `ATLASConfig.Model: {Target: nldpe, Rows: R, Cols: C}`, through `run_atlas_flow.py --config` or a script that calls `run_atlas_flow`; the generated project has `tensor_slice`'s files and places. It replaces the target names `nldpe_<R>x<C>` (2026-11-04). One size for a model. No `--package-only` option on atlas's command. | user ("we should use the exact same way of invoking or packing"; "we dont need the --package-only option") |
 | 2026-11-23 | **D4: the ATLAS work goes to `itsruthwik`'s repositories, branch `nl-dpe`.** atlas, and with it its submodules gemm-ip-gen and hls4ml-gemm (atlas's commit names theirs), each get the branch `nl-dpe`; nl-dpe-fpl's `nifa++` names atlas's commit. A new machine clones nl-dpe-fpl and switches the four repositories to their branches (`docs/atlas_support.md`, Setup). | user ("we should also push the changes to atlas a new branch \"nl-dpe\" so next time whenever I setup the repo in a new machine, I can just clone the nl-dpe-fpl and atlas then checkout both to the new branch") |
 | 2026-11-25 | **The ATLAS branches are `Max`, not `nl-dpe`.** Ruthwik made `Max` in atlas; the same name in gemm-ip-gen and hls4ml-gemm, and in nl-dpe-fpl's `.gitmodules`. It replaces the name of D4 (2026-11-23); the repositories stay `itsruthwik`'s. | user ("rename to Max everywhere") |
+| 2026-11-29 | **The ATLAS example in one folder; the cores named by their shape.** `atlas/example/nldpe/mlp_flow/`: `input/` (config, model, testbench data), `run.sh`/`run.py`, `out/` not in git, `output/` in git with one complete Catapult run (`hls/`, `rtl/myproject_sim.v`, `rtl/myproject_vtr.v`, `rtl/weights/`, `summary.txt`); a run without Catapult does not change `output/`. The core RTL is `gemm_<R>x<C>_<K>_<N>`, made from the shape only, one module for each shape; `M` and `MODE` are instance parameters; `WSET`, the GEMM's index in the model, selects the preload files `w<WSET>_<v>_<h>.hex`. No standalone RTL simulation in the run (your call): the RTL check is SCVerify. | user |
 
 ## Open items
 

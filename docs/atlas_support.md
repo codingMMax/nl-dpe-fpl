@@ -18,7 +18,7 @@ size-generic. First operators: GEMM (mode `identity`) and GEMM fused with ReLU (
 | 1 Convert | hls4ml `convert` + our passes | the Keras model; $R \times C$ from the knobs `Rows` and `Cols` of the target `nldpe` | the annotated graph: each GEMM with $[M, K, N]$, its tiles, its mode, 8-bit codes; a GEMM and the ReLU after it fused into one node when $K \le R$ | the graph printed |
 | 2 Graph check | `atlas/nldpe/graph_check.py` on `sim/` (Python) | the annotated graph, its weights, 8 model inputs | per GEMM: the values of `Core.program(W, mode)` / `Core.run(x)` on each tile, and the cycles of `GEMM(core, K, N, mode).cycles(M)` | values equal to the oracle (`rtl/oracle/`); cycles printed |
 | 3 Write | hls4ml `write`, unchanged | the annotated graph | the firmware C++: each GEMM the call `nnet::gemm_stream_const_weights<in, out, config>(...)`, the rest regular hls4ml code; the weights; `gemm_config.json` with each GEMM's mode | — |
-| 4 IP generator | gemm-ip-gen, our target `nldpe` | `gemm_config.json` | per GEMM, `gemm_pkg/<layer>/`: the class `<layer>_ccore`, whose `run()` is our C++ model of NL-DPE in C simulation and an `ac_blackbox()` of `<layer>_core.v` in synthesis; the core RTL around `gemm_top` | the C simulation of the whole model (g++): each GEMM and the model output equal to stage 2; Icarus: each core equal to stage 2 |
+| 4 IP generator | gemm-ip-gen, our target `nldpe` | `gemm_config.json` | per GEMM, `gemm_pkg/gemm_<R>x<C>_<K>_<N>_w<WSET>.h`: the class `..._ccore`, whose `run()` is our C++ model of NL-DPE in C simulation and an `ac_blackbox()` of the core `gemm_<R>x<C>_<K>_<N>` in synthesis (one module for each shape, with the instance parameters `M`, `MODE`, `WSET`); the core RTL around `gemm_top` | the C simulation of the whole model (g++): each GEMM and the model output equal to stage 2; Icarus: each core equal to stage 2 |
 | 5 HLS | Catapult `build`: csim, synthesis, SCVerify cosim | the firmware and `gemm_pkg/` | the complete RTL, our core RTL inside each black box | cosim equal to csim (needs Catapult and Questa) |
 | 6 VTR | VTR, auto layout | the RTL | Fmax, area | the crossbar count equal to the graph's |
 
@@ -44,6 +44,13 @@ ATLASConfig:
 - An example script that calls `run_atlas_flow(model, out_dir, hls_config, atlas_config, ...)`:
   `example/nldpe/mlp.py [--R 128 --C 64 --M 1] [--check | --csim | --rtl] [--out-dir <folder>]`. `--check` adds
   stage 2; `--csim` runs through stage 4 and adds the C simulation check; `--rtl` adds the RTL check in Icarus.
+- The example in one folder: `atlas/example/nldpe/mlp_flow/`, run by `./run.sh`. `input/` holds all that the flow
+  gets: `config.yml`, the model and the testbench data. `run.py` gives the config to `run_atlas_flow.py --config`,
+  writes the raw project to `out/` (not in git), and writes `output/` (in git): the HLS C++ (`hls/`), the complete
+  design in one file for simulation and one for VTR (`rtl/myproject_sim.v`, `rtl/myproject_vtr.v`, with
+  `rtl/weights/`), and `summary.txt` with the checks. At the end it lists each file of the run with its folder.
+  Without Catapult it prints `[ERROR] No Catapult backend found on this machine`, stops after gemm-ip-gen, lists the
+  files in `out/project/` and does not change `output/`. The folder's `README.md` describes each part.
 
 `run_atlas_flow.py` loads our passes before convert when the target is `nldpe`; no other target has a graph pass.
 The generated project has the files and places of `tensor_slice`'s. Runs: `ATLAS_TF_LOG`, `TMPDIR` under `work/`
@@ -98,7 +105,7 @@ The user's; do not re-raise.
 | 3 | Stage 2: `atlas/nldpe/graph_check.py` (`--check`) | per GEMM: the weights and inputs, the simulator's values against the oracle (0 differ), the cycles; `nldpe/test_graph_check.py` | done |
 | 4 | The IP design doc, `docs/atlas_nldpe_ip.md` | the user's approval | approved |
 | 5 | Stage 4, C++: gemm-ip-gen `src/targets/nldpe/`; `atlas/nldpe/csim_check.py` (`--csim`) | per GEMM and for the model output: the C simulation against stage 2 (0 differ); `nldpe/test_csim.py` | done |
-| 6 | Stage 4, RTL: gemm-ip-gen `src/targets/nldpe/rtl.py` (`<layer>_core.v` around `gemm_top` copied from `rtl/`); `atlas/nldpe/rtl_check.py` (`--rtl`), Icarus at 128×64 | per GEMM: the core's rows against stage 2 (0 differ), the latency measured, the VTR core's crossbar count; `nldpe/test_rtl.py` | done |
+| 6 | Stage 4, RTL: gemm-ip-gen `src/targets/nldpe/rtl.py` (the core `gemm_<R>x<C>_<K>_<N>.v` around `gemm_top` copied from `rtl/`); `atlas/nldpe/rtl_check.py` (`--rtl`), Icarus at 128×64 | per GEMM: the core's rows against stage 2 (0 differ), the latency measured, the VTR core's crossbar count; `nldpe/test_rtl.py` | done |
 | 7 | Stages 5 and 6: Catapult, SCVerify cosim, VTR | cosim equal to csim; the crossbar count | Catapult and cosim done 2026-11-26 (csim equal to the oracle on 8 inputs; SCVerify: 0 errors in 8 frames); VTR waits for the user's go |
 
 Tests (no pytest in `atlas/.venv`): `cd atlas && .venv/bin/python -m nldpe.test_passes --out-dir <work folder>`,

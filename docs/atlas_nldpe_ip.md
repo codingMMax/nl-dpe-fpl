@@ -1,15 +1,18 @@
 # The NL-DPE GEMM IP for ATLAS — design
 
-Status: 2026-11-26, approved by the user. The C++ side and the core RTL are built, checked and committed (steps 5
+Status: 2026-11-29, approved by the user. The C++ side and the core RTL are built, checked and committed (steps 5
 and 6 of `docs/atlas_support.md`). Catapult and its cosim passed on 2026-11-26 (step 7); VTR is not run yet.
 
 ## 1 Overview
 
 Our gemm-ip-gen target `nldpe` (`gemm-ip-gen/src/targets/nldpe/`) makes, for each GEMM of the annotated graph, the
-package ATLAS's own hard-block targets make (`tensor_slice` is the model): a C++ class `<L>_ccore` whose `run()`
+package ATLAS's own hard-block targets make (`tensor_slice` is the model): a C++ class `<I>_ccore` whose `run()`
 carries `#pragma hls_design interface ccore blackbox`. In C simulation its body is our C++ model of NL-DPE; in
-synthesis it is an `ac_blackbox()` that names our core RTL `<L>_core.v`, a wrapper around `gemm_top` copied from
-`rtl/`. `<L>` is the layer name (`gemm_fc1`).
+synthesis it is an `ac_blackbox()` that names our core RTL, a wrapper around `gemm_top` copied from `rtl/`. The core RTL
+is named by its shape only: the module `gemm_<R>x<C>_<K>_<N>` (`gemm_128x64_96_160`), in the file of the same name.
+`<I>` = `gemm_<R>x<C>_<K>_<N>_w<WSET>` names the GEMM's header, class and stream entry: the core and the weight set,
+because two GEMMs of one shape have one core and different weights (`gemm_128x64_96_160_w0`). No file name and no
+C++ name holds the layer name; the manifest maps each layer to its `<I>`.
 
 - **Scope.** A GEMM with weights in the core ($W$ $K \times N$, int8), $M \ge 1$ rows per model input, no bias, mode
   `identity` or `relu` (a fused ReLU, $K \le R$ only), `io_stream`. Not in scope: two moving operands (DIMM), the
@@ -61,10 +64,15 @@ An input code is the value's raw bits with the binary point ignored, sign-extend
 with a call in every clock it comes `CORE_LAT` calls later. (I3) `out_last` rises on every $M$-th row. (I4) `c_row`
 equals the oracle's bytes for that row.
 
-### 2.3 The core RTL `<L>_core.v`
+### 2.3 The core RTL `gemm_<R>x<C>_<K>_<N>`
 
 The ports of §2.2 plus `clk`, `rst` (synchronous, active high) and `en`, as `tensor_slice`'s core. The generator
-bakes `K, N, R, C, M`, the pass extents `ROWS_USED` and `COLS_USED`, and the mode.
+bakes the shape: `K, N, R, C` and the pass extents `ROWS_USED` and `COLS_USED`. Three integer parameters come from each
+instance: `M` (the rows of one model input; it drives `out_last`), `MODE` (0 identity, 1 relu) and `WSET` (the GEMM's
+index in the model, 0 for the first; it selects the preload files, §5). The C++ class gives them to Catapult with
+`ac_blackbox().parameter(...)`, and Catapult writes them on the instance. Two GEMMs of one shape share one module.
+The class names the core's file by its absolute path (`.verilog_files`): Catapult reads that name relative to the
+header's folder, and every GEMM of a shape gives the same text.
 
 `en` is the call: the core takes `a_row` / `in_valid` and changes `c_row` / `out_valid` / `out_last` only in a clock
 with `en` high. Between calls its outputs hold.
@@ -73,14 +81,15 @@ with `en` high. Between calls its outputs hold.
 
 | file | content |
 |---|---|
-| `<L>/<L>_gemm_ip.h` | an annotation comment ($[M, K, N]$, $V \times H$, mode); `<L>_ccore` (the C++ model, §4; the `ac_blackbox` under `__SYNTHESIS__ && BLACKBOX_FLOW`); the stream entry `<L>_gemm_ip_stream_const_weights` |
+| `<I>.h` | an annotation comment ($[M, K, N]$, $V \times H$, mode); `<I>_ccore` (the C++ model, §4; the `ac_blackbox` under `__SYNTHESIS__ && BLACKBOX_FLOW`); the stream entry `<I>_stream_const_weights` |
 | `gemm_ip_combined.h` | `nnet::gemm_stream_const_weights` dispatched on `CONFIG_T::gemm_ip_id`, as `tensor_slice` |
-| `integration_manifest.json` | per core: entity, $[M, K, N]$, $R$, $C$, $V$, $H$, mode, `predicted_cycles` |
-| `<L>/<L>_core.v`, `<L>/<L>_w_<v>_<h>.hex` | the simulation core (§5) and one preload file per crossbar ($R \cdot C$ bytes, row-major, zero beyond $K$ and $N$) |
-| `<L>/<L>_core_vtr.v` | the VTR core: the same ports and logic, no preload |
-| `<L>/<L>_tb.v` | the core's testbench for Icarus (§7) |
+| `integration_manifest.json` | per GEMM: the layer name, `header` (`<I>.h`), `ccore`, entity, `parameters`, $[M, K, N]$, $R$, $C$, $V$, $H$, mode, `predicted_cycles` |
+| `rtl_sim/gemm_<R>x<C>_<K>_<N>.v` | the simulation core (§5), one file for each shape |
+| `rtl_vtr/gemm_<R>x<C>_<K>_<N>.v` | the VTR core: the same module name, ports, parameters and logic, no preload |
+| `rtl_sim/gemm_<R>x<C>_<K>_<N>_tb.v` | the core's testbench for Icarus (§7) |
+| `weights/w<WSET>_<v>_<h>.hex` | one preload file per crossbar ($R \cdot C$ bytes, row-major, zero beyond $K$ and $N$) |
 | `rtl_sim/gemm_top.v`, `rtl_sim/dpe_nldpe.v`; `rtl_vtr/gemm_top.v`, `rtl_vtr/dpe_blackbox.v` | copied byte for byte from `rtl/sim/` and `rtl/vtr/` |
-| `gemm_ip_sources.tcl`, `catapult_gemm_blackboxes.tcl` | add the simulation cores and `rtl_sim/` to Catapult (`-exclude`) |
+| `gemm_ip_sources.tcl`, `catapult_gemm_blackboxes.tcl` | add `rtl_sim/`'s twins and the simulation cores to Catapult (`-exclude`), each file once |
 
 The stream entry reads $M$ rows from `a_stream` (each beat $K$ codes) and calls `run()` with row $m$ at call $10m$;
 it writes each `out_valid` row to `res_stream` (each beat $N$ codes). It runs $10(M - 1) + $ `CORE_LAT` $+ 1$ calls.
@@ -121,13 +130,15 @@ GEMM kernel gives 18 and 19: the core adds its row register and its output regis
   flip-flops for the planes, the queue and `c_row`, plus $8K$ for the input row. `tensor_slice` freezes its hard block on `en`
   low; a crossbar cannot, so the queue takes that place.
 - **Weights and mode (R8).** The simulation core preloads through the hierarchy
-  `u_gemm.gen_v[v].gen_h[h].u_dpe`, as the `rtl/` testbenches do. An `initial` block loads each crossbar's
-  `weights` from its hex file. Each time `rst` falls, the core sets each crossbar's `mode_q` (ACTIVATION for `relu`):
-  `dpe` clears `mode_q` on reset and latches `nl_dpe_control` only on a weight strobe, which never comes. So
-  `gemm_top`'s tie to REGULAR stays. The VTR core has no preload: the weights and the mode are configuration of the
-  hard block, as in the DSE builds. The package's core names each hex file by its absolute path, fixed when
-  gemm-ip-gen writes the package: Icarus runs in the layer's folder and SCVerify's Questa in the project folder, and
-  both find the files. A package is not moved after it is written.
+  `u_gemm.gen_v[v].gen_h[h].u_dpe`, as the `rtl/` testbenches do. An `initial` block makes the name of each
+  crossbar's file, `<WDIR>/w<WSET>_<v>_<h>.hex`, with `$sformat`, and loads the crossbar's `weights` from it with
+  `$readmemh`. `WDIR` is the package's `weights/` folder by its absolute path, written into the module when
+  gemm-ip-gen writes the package: Icarus and SCVerify's Questa run in different folders, and both find the files. A
+  package is not moved after it is written. Each time `rst` falls, the core sets each crossbar's `mode_q` to `MODE`
+  (ACTIVATION for `relu`): `dpe` clears `mode_q` on reset and latches `nl_dpe_control` only on a weight strobe, which
+  never comes. So `gemm_top`'s tie to REGULAR stays. A fused ReLU needs one row tile: the simulation core stops the
+  simulation if `MODE` is 1 and $V > 1$. The VTR core has no preload: the weights and the mode are configuration of
+  the hard block, as in the DSE builds; it takes `MODE` and `WSET` and does not use them.
 
 ## 6 Changes in ATLAS's own files
 
@@ -149,9 +160,9 @@ keeps it.
 | what | check (the run prints it) | adversarial cases |
 |---|---|---|
 | the C++ model alone (`nldpe/test_csim.py`, a g++ harness) | the stream entry and `run()` against the oracle; I1 to I4 | $K \in \{1, R - 1, R, R + 1, 3R\}$, $N \in \{1, C, C + 1\}$, $M \in \{1 \ldots 4\}$; the largest sums; the fused byte 200 → −56; rows 9 calls apart stop the run |
-| the generated code in C (`nldpe/csim_check.py`, `--csim`) | hls4ml builds the project with the package (g++) and runs 8 inputs: each GEMM's output and the model output equal the graph check's values; the library's symbols prove that each `<L>_ccore` is linked in | $M$ = 1, 4, 64; 128×64, 64×64, 100×40; a planted wrong mode is caught; a library without the package is detected |
+| the generated code in C (`nldpe/csim_check.py`, `--csim`) | hls4ml builds the project with the package (g++) and runs 8 inputs: each GEMM's output and the model output equal the graph check's values; the library's symbols prove that each `<I>_ccore` is linked in | $M$ = 1, 4, 64; 128×64, 64×64, 100×40; a planted wrong mode is caught; a library without the package is detected |
 | the core RTL in Icarus (`nldpe/rtl_check.py`, `--rtl`; `nldpe/test_rtl.py`), at 128×64 | per GEMM, the rows the model inputs give it: `c_row` equal to the graph check's values, `out_valid` `CORE_LAT` calls after `in_valid`, `out_last` on row $M - 1$, no error flag; the VTR core: its crossbar count by yosys, no runtime product by `lint_rtl.py` | $V \in \{1, 2, 3\}$, $H \in \{1, 2, 3\}$, both modes, $M$ = 1, 4, 64; the largest sums; `en` stalls of 1 to 200 clocks at 7 places; rows 17 calls apart; a reset at 5 places in a row (the fused mode holds after it); rows 9 calls apart raise the error flag; a wrong weight in a preload file is caught |
-| Catapult (step 7): csim, synthesis, SCVerify with Questa | the generated C++ with `<L>_ccore` equal to the oracle; the complete RTL (Catapult's RTL around each `<L>_core.v`, `gemm_top` and `dpe`) equal to the C run, frame by frame | the example MLP at 128×64, $M = 1$, the graph check's 8 inputs: 0 errors in 8 frames; the preload and the fused mode after reset hold under Questa |
+| Catapult (step 7): csim, synthesis, SCVerify with Questa | the generated C++ with `<I>_ccore` equal to the oracle; the complete RTL (Catapult's RTL around each core `gemm_<R>x<C>_<K>_<N>`, `gemm_top` and `dpe`) equal to the C run, frame by frame | the example MLP at 128×64, $M = 1$, the graph check's 8 inputs: 0 errors in 8 frames; the preload and the fused mode after reset hold under Questa |
 | VTR (step 7, not run yet) | the crossbar count equal to the graph's | — |
 
 ## 8 Risks and gates
