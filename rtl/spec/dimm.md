@@ -20,7 +20,7 @@ form. The head's QK farm is $N_E = d$.
 The behavior model (`sim/legacy/models/dimmTile.py`) implements this version. 2026-10-23: both RTL twins implement the
 bit-plane version (GATE 2 at 64×64, 16/16); the trims follow through the same loop.
 
-This is the module's contract: the behavior model and both RTL twins (`ip/dimm/rtl/{sim,vtr}/dimm_tile_top.v`)
+This is the module's contract: the behavior model and both RTL twins (`rtl/{sim,vtr}/dimm_tile_top.v`)
 implement it, and GATE 2 pins every latency named here. Built from the verified v2 tile core (memories, window engine,
 farm, registered trees; `v2/sim/rtl/dimm_tile_top.v`) and `rtl/spec/architecture.md` §4.4. Refinements of §4.4 made while
 writing this spec are listed in §10.
@@ -267,7 +267,7 @@ wave $\lfloor w/NG \rfloor$. B word (slot, $k$) = row $k$ of $B$.
 ## 7 Counts and resources
 
 - Passes: LOG ($L$ rows × $L$ columns) per converted row; EXP ($2I$ rows × $I$ columns with $X_{ADD}$, $I \times I$
-  without) $N_E T_W$ per job. The energy model charges the input side per row used (`platform/prices.py`).
+  without) $N_E T_W$ per job. The energy model charges the input side per row used (`sim/legacy/platform/prices.py`).
 - CLB adds: $(K - 1) I$ per output window (the trees), plus $K I$ (the pairing adds $L_A + L_B$, one per product)
   without $X_{ADD}$; with $X_{ADD}$ the crossbar's row sum forms them.
   Compares: $I$ per output window when `NARROW` > 0 (the narrowing). Memory: the bytes written into A / B, and read

@@ -26,7 +26,7 @@ $$
 - There is no output projection.
 
 The softmax is blocked: runs of $S$ query rows, key blocks of $B_{kv}$ keys, online over the blocks. The value
-contract is `v2/sim/oracle/attention_ref.py::head_stages`, stage `O8`, bit-exact.
+contract is `rtl/oracle/attention_ref.py::head_stages` (the copy of v2's oracle), stage `O8`, bit-exact.
 
 **Building blocks.** Three general modules, plus a small controller:
 
@@ -284,16 +284,16 @@ E6 and E7 pass beside the PV DIMM; it does not touch them.
 
 ### 4.2 Modules
 
-| module | folder | instances | crossbars | built from |
+| module | file (in `rtl/sim/` and `rtl/vtr/`) | instances | crossbars | built from |
 |---|---|---|---|---|
-| GEMM `gemm_top` | `ip/gemm/` | $3 P_{proj}$ | $V$ each ($H = 1$) | the certified `v2/sim/rtl/gemm_top.v`, unchanged |
-| tiled DIMM `dimm_tile_top` | `ip/dimm/` | 2 (QK, PV) | farm + one LOG converter per int8 input channel | the verified core of `v2/sim/rtl/dimm_tile_top.v` (memories, window engine, farm, trees), cut into slices of 16 crossbars, plus new operand ports, slots, job queue and output narrowing |
-| online softmax `softmax_online_top` | `ip/softmax/` | 1 | $N_{EXP} + 2$ | `v2/sim/rtl/softmax_online_top.v`, plus a new input stage, credit gates, output framing, P29 |
-| accumulator `softmax_online_acc` | `ip/softmax/` | 1 | $2 N_{OC}$ | the datapath of `v2/sim/rtl/att_ocarry_top.v`, plus stream inputs, credits and an O row reader |
-| controller `att_ctrl` | `top/` | 1 | 0 | new |
-| top `att_head` | `top/` | 1 | 0 | wiring |
-| crossbar `dpe` | `ip/xbar/` | every crossbar | 1 | certified |
-| FIFO (1W1R, any depth) | `ip/lib/` | inside the softmax and the accumulator | 0 | `v2/sim/rtl/att_fifo.v` |
+| GEMM `gemm_top` | `gemm_top.v` | $3 P_{proj}$ | $V$ each ($H = 1$) | the certified `v2/sim/rtl/gemm_top.v`, unchanged |
+| tiled DIMM `dimm_tile_top` | `dimm_tile_top.v` | 2 (QK, PV) | farm + one LOG converter per int8 input channel | the verified core of `v2/sim/rtl/dimm_tile_top.v` (memories, window engine, farm, trees), cut into slices of 16 crossbars, plus new operand ports, slots, job queue and output narrowing |
+| online softmax `softmax_online_top` | `softmax_online_top.v` | 1 | $N_{EXP} + 2$ | `v2/sim/rtl/softmax_online_top.v`, plus a new input stage, credit gates, output framing, P29 |
+| accumulator `softmax_online_acc` | `softmax_online_acc.v` | 1 | $2 N_{OC}$ | the datapath of `v2/sim/rtl/att_ocarry_top.v`, plus stream inputs, credits and an O row reader |
+| controller `att_ctrl` | `att_ctrl.v` | 1 | 0 | new |
+| top `att_head` | `att_head.v` | 1 | 0 | wiring |
+| crossbar `dpe` | `rtl/sim/dpe_nldpe.v` (behavioral) / `rtl/vtr/dpe_blackbox.v` (the hard block) | every crossbar | 1 | certified |
+| FIFO (1W1R, any depth) | `att_fifo.v` | inside the softmax and the accumulator | 0 | `v2/sim/rtl/att_fifo.v` |
 
 Crossbars per head ($H = 1$ on every row) [derived]:
 
@@ -748,7 +748,7 @@ the token enters the GEMM. The credit's loop is therefore X burst → V row out 
 write → `pb_cr`: 65 cycles at BERT-Tiny on 64×64, against a GEMM row period of 21 (the pre-bit-plane timing). A credit binds
 when its loop is longer than `CAP` row periods. With 2 rows it bound the X stream on 176 of the 432 DSE builds (up to
 8.9 % of the cycles); with 4 it bound on none, and every build ran as fast as with no E3 credit at all (model,
-`v3/docs/architecture_page/exp/pb_*.py`). Since the bit-plane pass the loop is 33 cycles against a row period of 10
+`main:v3/docs/architecture_page/exp/pb_*.py`, on `main` only). Since the bit-plane pass the loop is 33 cycles against a row period of 10
 [model, BERT-Tiny on 64×64], so 4 rows still cover it. The PV DIMM keeps two row registers per copy. It writes the V
 rows in row order, so the X bursts must start in token order across the copies (E0; one token stream does). Then rows
 come at least one conversion pass apart and stay at most $P + P_{proj} - 1$ cycles (until 2026-10-22:
@@ -830,7 +830,7 @@ The example column follows the model's memory inventory of 2026-10-22 (the bit-p
   credits it returns.
   - Until 2026-10-22 the datapaths with a certified v2 model reused its timing: `gemm_sim`, `dimm_tile_sim`,
     `softmax_online_sim`, `ocarry_sim`. Those models time the pre-bit-plane pass. Since the bit-plane pass they stay value
-    witnesses only. Each module's timing is its own spec's rules (`ip/*/spec.md`), whose named latencies the RTL pass
+    witnesses only. Each module's timing is its own spec's rules (`rtl/spec/<module>.md`), whose named latencies the RTL pass
     implements and GATE 2 pins.
   - The stages added in v3 have their pinned latencies: converters, loaders, slots, the softmax input stage, the E9
     output.

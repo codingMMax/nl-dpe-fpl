@@ -15,7 +15,7 @@ core stream's words straight from its FIFOs and the input corner-turn goes.
 The behavior model (`sim/legacy/models/softmaxOnline.py`) implements this version. 2026-10-23: both RTL twins implement
 the bit-plane version (GATE 2 at 64×64, 18/18 + 1/1 + 5/5); the trims follow through the same loop.
 
-This is the module's contract: the behavior model and both RTL twins (`ip/softmax/rtl/{sim,vtr}/softmax_online_top.v`)
+This is the module's contract: the behavior model and both RTL twins (`rtl/{sim,vtr}/softmax_online_top.v`)
 implement it, and GATE 2 pins every latency named here. Built from the verified v2 core (store, row max, EXP feeds,
 row sums, carry; `v2/sim/rtl/softmax_online_top.v`, strict GATE 2 574/574) and `rtl/spec/architecture.md` §4.5.
 Refinements of §4.5 made while writing this spec are listed in §10.

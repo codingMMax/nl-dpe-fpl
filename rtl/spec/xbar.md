@@ -3,7 +3,7 @@
 Status: 2026-10-22, written for the bit-plane pass (user decisions of 2026-10-21/22, `LEDGER.md`). The simulator's
 crossbar model (`sim/legacy/core/crossbar.py`) implements it. 2026-10-23: both RTL files implement it
 (`rtl/sim/dpe_nldpe.v`, the behavior model, and `rtl/vtr/dpe_blackbox.v`, the VTR port contract; forked from v2 on your
-go, `tools/copies.py` FORKED).
+go; the copy lock `tools/copies.py` that recorded the fork stayed on `main`).
 
 This charter replaces v2's interface and timing (`git show v2-final:v2/sim/spec/dpe_nldpe.md` §4–§5). It keeps v2's
 numeric contract unchanged (§2 and §6 there): int8 stationary weights, int8 inputs, an exact integer MAC into an

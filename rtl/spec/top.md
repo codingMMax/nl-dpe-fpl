@@ -3,9 +3,10 @@
 Status: 2026-10-15, F4 / phase D, **closed**: model ALL PASS; RTL bring-up 5/5 and gate H 6/6 at 64×64 (every
 event, the cycles and the values equal the model's); VTR smoke at 128×128 (278 / 278 crossbars, 116.5 MHz); `att_ctrl`
 rtl-pinned (`LEDGER.md`). This is the head's contract: the
-controller's behavior model `top/model.py`, the head workload `sim/workloads/attention_head.py`, and both RTL twins
-(`top/rtl/{sim,vtr}/{att_ctrl,att_head}.v`) implement it, and gate H pins every latency named here. Built on the
-validated modules (`ip/gemm`, `rtl/spec/dimm.md`, `rtl/spec/softmax.md`, `rtl/spec/softmax_acc.md`) and
+controller's behavior model `sim/legacy/models/attentionController.py`, the head workload
+`sim/legacy/models/attentionHead.py`, and both RTL twins (`rtl/{sim,vtr}/{att_ctrl,att_head}.v`) implement it, and
+gate H pins every latency named here. Built on the
+validated modules (`rtl/spec/gemm.md`, `rtl/spec/dimm.md`, `rtl/spec/softmax.md`, `rtl/spec/softmax_acc.md`) and
 `rtl/spec/architecture.md` §4.1, §4.7 and §5. Refinements of §4.7 made while writing this spec are listed in §10.
 
 **2026-10-22, the bit-plane pass** (§10 item 6): X and $O_8$ move as bit planes, and a token burst is 8 plane words
@@ -169,7 +170,7 @@ lasts one cycle.
 
 ## 6 The model
 
-`att_ctrl`'s model (`top/model.py`, `AttCtrl`) has these processes:
+`att_ctrl`'s model (`sim/legacy/models/attentionController.py`, `AttCtrl`) has these processes:
 
 | process | steps | needs | emits |
 |---|---|---|---|

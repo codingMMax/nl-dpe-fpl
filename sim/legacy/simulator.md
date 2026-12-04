@@ -54,7 +54,7 @@ Two alternatives are rejected:
 ## 2 Trust chain and co-design
 
 ```text
- spec (architecture.md, ip/<module>/spec.md)
+ spec (architecture.md, rtl/spec/<module>.md)
    -> oracle (numpy math)            -- GATE 1: model values == oracle, every stage, every case
    -> behavior model (this simulator) -- GATE 2: RTL values and every port event == model, every case
    -> RTL (sim twin; VTR twin checked against it by the structure gate)
@@ -312,27 +312,29 @@ so any order gives the same values, times and counts. A test runs every workload
 ### 4.8 Layout
 
 ```text
-v3/
-  simulator/             the simulator, one package (its README.md is the map and the rules of the code):
-    core/                  cycleMath, errors, records, module, graph, engine, stages, environment (Source, Sink),
-                           crossbar (Geometry, Crossbar, CrossbarGroup, outputStage: the dpe primitive)
-    models/                gemm, dimmTile, softmaxOnline, softmaxAccumulator, attentionController (the module
-                           models); fc, attentionHead (the workloads that wire them)
-    platform/              platform (+ nl_dpe.json, azure_lily.json), prices, area; rows (a run priced into a DSE
-                           row), breakdown (latency by phase, energy by role, area by component)
-    tests/                 the module tests; checkEquivalence.py (the gate against the frozen pre-refactor outputs)
-  ip/<module>/           spec.md, rtl/, tb/, cases.py (the case writer: stimulus -> model run -> GATE 1 against the
-                         oracle -> the testbench's expected files, with the weights as $readmemh files the testbench
-                         preloads; PLAN.md R8), gen_cases.py; the model is imported from sim/legacy/models/
-  oracle/                the numpy oracles (copies) and v2_kernels/: the ten v2 kernels, closed-form witnesses for
-                         the tests, never models (what the simulator is checked against)
-  vtr/                   the VTR flow: arch/, clock.sdc, runner, DSE driver, watcher
-  dse/                   scripts (rows, ranking, breakdown, figures, page), results/ (the fc_ / attn_ VTR and priced tables, adp/, edap/) (calls simulator/)
-  tools/                 structure gate, copy lock, the F1 / F2 gates
+sim/legacy/            this simulator, the package `legacy` (its README.md is the map and the rules of the code):
+  core/                  cycleMath, errors, records, module, graph, engine, stages, environment (Source, Sink),
+                         crossbar (Geometry, Crossbar, CrossbarGroup, outputStage: the dpe primitive), trace
+  models/                gemm, dimmTile, softmaxOnline, softmaxAccumulator, attentionController (the module
+                         models); fc, attentionHead (the workloads that wire them)
+  platform/              platform (+ nl_dpe.json, azure_lily.json), prices, area; rows (a run priced into a DSE
+                         row), breakdown (latency by phase, energy by role, area by component)
+  tests/                 the module tests (f2_check.py runs them); checkEquivalence.py, the gate against the frozen
+                         pre-refactor outputs, stayed on main (main:v3/simulator/tests/)
+rtl/                   the RTL side (rtl/README.md): spec/<module>.md; sim/ and vtr/, the twins; tb/<module>/ with
+                       cases.py (the case writer: stimulus -> model run -> GATE 1 against the oracle -> the
+                       testbench's expected files, with the weights as $readmemh files the testbench preloads; R8),
+                       gen_cases.py and run_*_rtl.py (the model is imported from sim/legacy/models/); oracle/ (the
+                       numpy oracles and v2_kernels/: the ten v2 kernels, closed-form witnesses for the tests, never
+                       models); tools/ (the gates)
+dse/                   the experiment: space.py; vtr/ (arch/, clock.sdc, the runner, the DSE driver, the watcher);
+                       the scripts (rows, ranking, breakdown, figures, pages); results/ (the VTR and priced tables,
+                       adp/, edap/); run_all.sh prices with this package
 ```
 
 (Until 2026-10-17 the models lived in `ip/<module>/model.py` and the core in `sim/`; the refactor moved them into
-the `simulator/` package without changing their behavior: `simulator/README.md`, "Equivalence gate".)
+the `simulator` package, `legacy` since 2026-11-03, without changing their behavior: `sim/legacy/README.md`,
+"History".)
 
 ## 5 Policies
 
@@ -391,10 +393,11 @@ Each module's model exists before its RTL phase, so the RTL is written against t
 
 **As built, the refactor (2026-10-17):** the notes below name the files as they were built (`ip/<module>/model.py`,
 `sim/core`, `sim/stages.py`, `sim/workloads`, `sim/platform`). On 2026-10-17 the simulator was rewritten for
-readability into the `simulator/` package (§4.8; `simulator/README.md`: the layout, the naming rules, the checks
+readability into the `simulator` package, now `sim/legacy/` (§4.8; `sim/legacy/README.md`: the layout, the naming rules, the checks
 kept) with the same behavior: every frozen Report of the 72 attention and 48 FC DSE builds (cycles, every event,
 every step, counts, resources), every DSE row and every case file of the 8 corpora is reproduced exactly, and random
-cases through both simulators give equal Reports (`sim/legacy/tests/checkEquivalence.py` against the outputs frozen in
+cases through both simulators give equal Reports (`checkEquivalence.py`, now only on `main` as
+`main:v3/simulator/tests/checkEquivalence.py`, against the outputs frozen in
 `work/equivalence/ref/`). The old files were removed on 2026-10-17 (git `816807b` is the restore point).
 
 **As built, S0 and S1 (2026-10-14; gate `sim/legacy/f2_check.py`):**

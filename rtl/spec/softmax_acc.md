@@ -19,7 +19,7 @@ group's LOG jobs decide at least `LOG_GAP` = 16 cycles apart and its EXP jobs `E
 The behavior model (`sim/legacy/models/softmaxAccumulator.py`) implements this version. 2026-10-23: both RTL twins
 implement the bit-plane version (GATE 2 at 64×64, 19/19 + 5/5); the trims follow through the same loop.
 
-This is the module's contract: the behavior model and both RTL twins (`ip/softmax/rtl/{sim,vtr}/softmax_online_acc.v`)
+This is the module's contract: the behavior model and both RTL twins (`rtl/{sim,vtr}/softmax_online_acc.v`)
 implement it, and GATE 2 pins every latency named here. Built from the verified v2 o-carry station
 (`v2/sim/rtl/att_ocarry_top.v`: the two crossbar groups, the job engines, the slot memories, the FIFOs; strict GATE 2
 in v2) and `rtl/spec/architecture.md` §4.6. Refinements of §4.6 made while writing this spec are listed in §10.
@@ -201,7 +201,7 @@ from the credits).
 
 | memory | organization | size |
 |---|---|---|
-| $o_{part}$ FIFOs | `P_CH` × $FD$ words × $L_P I$ bits, 1W1R, registered read (`ip/lib` `att_fifo`) | $2 T_W P$ value words in use |
+| $o_{part}$ FIFOs | `P_CH` × $FD$ words × $L_P I$ bits, 1W1R, registered read (`att_fifo`, `rtl/{sim,vtr}/att_fifo.v`) | $2 T_W P$ value words in use |
 | lo_mem, e_mem | per crossbar $W P$ words × $I$ bits (plane words), 1W1R, address {w, plane} | |
 | so_mem | per crossbar $W$ words × $I$ bits (one plane per window); at $W = 1$ the one word is a register, not a memory (§10 item 11) | |
 | corner-turns, holds | LOG feed: one A ($I \times 9$ bits: $e$, $so$) and one B ($I \times 8$) per crossbar; EXP feed: one hold ($I \times 8$) per crossbar; $O_8$: one hold ($I \times 8$) per crossbar; flip-flops (until the trims: 2 A of $I \times ($`VWP` $+ 9)$, 2 B, 2 EXP holds) | |

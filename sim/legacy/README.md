@@ -9,7 +9,7 @@ only; new work goes to `sim/` (`sim/README.md`). It was rewritten for readabilit
 ## Layout
 
 ```text
-simulator/
+sim/legacy/  (the package `legacy`)
   core/      cycleMath (ceilDiv, clog2, isPowerOfTwo, readyAt) · errors · records (Window, Credit, PortSpec,
              PortEvent, Step, Counts, Resources, Report) · module (Module, Need, checkRules) · graph · engine ·
              stages (Serial, Buffer, Delay, Tree, Map, Fifo, Memory) · environment (Source, Sink) ·
@@ -23,13 +23,13 @@ simulator/
              area (crossbars, memory blocks, VTR) · rows (a run priced into a DSE row) ·
              breakdown (latency by phase, energy by role, area by component)
   tests/     testCore, testTrace, testCrossbar, testGemm, testFcRows, testDimmTile, testSoftmaxOnline,
-             testSoftmaxAccumulator, testAttentionHead · checkEquivalence · freezeReference · corpus (the v2 corpora
-             helpers)
+             testSoftmaxAccumulator, testAttentionHead, testArea · corpus (the v2 corpora helpers) · ref/ (the FC
+             regression snapshot). checkEquivalence and freezeReference stayed on `main` (`main:v3/simulator/tests/`)
 ```
 
-The RTL-facing files stay beside the RTL: `ip/<module>/{spec.md, rtl/, tb/, cases.py, gen_cases.py}` and
-`top/{cases,gen_cases}.py`. A case writer imports its model from this package. `oracle/v2_kernels/` (the ten v2
-kernels) is the closed-form witness the tests compare against, next to the numpy oracles; it is never a model.
+The RTL-facing files stay beside the RTL: `rtl/spec/<module>.md`, `rtl/{sim,vtr}/<module>.v` and
+`rtl/tb/<module>/{cases,gen_cases}.py` (`rtl/tb/top/` for the head). A case writer imports its model from this
+package. `rtl/oracle/v2_kernels/` (the ten v2 kernels) is the closed-form witness the tests compare against, next to the numpy oracles; it is never a model.
 
 ## Rules of the code
 
@@ -95,18 +95,17 @@ turns cycles + a VTR row into area (mm²) and latency (ns).
 | `dse/vtr/vtr_dse.py` | `Build`: `headParams` + `attentionHead` per build | the expected crossbars (`wc`) and memory list for the elaboration check and the VPR check; `area.predictedMemBlocks` |
 | `dse/breakdown.py` | `attentionHead` + `run`, `analysis.breakdown.projectionEnd` | where the projection stream ends in the events |
 | `rtl/tools/check_head_params.py` | `headParams` + `attentionHead` | the model's module parameters == the RTL's, for the 72 builds |
-| `ip/*/cases.py`, `rtl/tb/top/cases.py` | module graphs with `Source` / `Sink`, `run`, GATE 1 | the testbench files and `events.txt` that GATE 2 compares with the RTL |
+| `rtl/tb/*/cases.py` | module graphs with `Source` / `Sink`, `run`, GATE 1 | the testbench files and `events.txt` that GATE 2 compares with the RTL |
 
 ## Tests
 
 ```text
-python3 sim/legacy/f2_check.py                              the nine tests below under the isolation probe (30 s)
+python3 sim/legacy/f2_check.py                              the ten tests below (30 s)
 python3 sim/legacy/tests/test<Name>.py                  one of them
-python3 sim/legacy/tests/checkEquivalence.py            the refactored simulator against the frozen old outputs
 ```
 
 `tests/test*.py`: the v2 corpora and closed forms, GATE 1 against the oracles, the spec rules, timing-only, random step
-orders, mutants. `checkEquivalence.py` reproduces the outputs frozen from `816807b` in `work/equivalence/ref/`
+orders, mutants. On `main`, `checkEquivalence.py` reproduces the outputs frozen from `816807b` in `work/equivalence/ref/`
 (`manifest.json` holds the sha256 of every file and the commit): every FC and attention DSE build's Report (cycles,
 every event line, every step, counts, resources), the DSE rows, and the 8 corpora the case writers produce (75 cases,
 byte-identical files).
