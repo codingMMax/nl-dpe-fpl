@@ -16,11 +16,11 @@
   are on the author's machine in `/mnt/vault0/jiajunh5/nl-dpe-fpl-main-leftovers/v3/work/`, not in a clone; the frozen
   tables need none of them.
 - Python 3.10+ and numpy for everything; matplotlib for the figures only.
-- `atlas/` (2026-11-03): the ATLAS flow as a submodule, branch `nl-dpe`; ATLAS's chart in `docs/atlas_tutorial.html`
+- `atlas/` (2026-11-03): the ATLAS flow as a submodule, branch `Max` (named `nl-dpe` until 2026-11-25); ATLAS's chart in `docs/atlas_tutorial.html`
   (artifact `WJMnKP5zaCH7qsHUBEeLEk`), the plan `docs/atlas_support.md` (steps 1–6 done 2026-11-22; step 7: Catapult
   and the SCVerify cosim passed 2026-11-26 on `en4230429l`, VTR not run), the IP design `docs/atlas_nldpe_ip.md` (both docs hold the latest form only; the
-  history is in `LEDGER.md`). The rebuilt flow (committed 2026-11-23 on the `nl-dpe`
-  branches: hls4ml-gemm `f5b3873`, gemm-ip-gen `494206b`, atlas `502bf31`; the remotes are `itsruthwik`'s, the
+  history is in `LEDGER.md`). The rebuilt flow (committed 2026-11-23 on the branches now
+  named `Max`: hls4ml-gemm `f5b3873`, gemm-ip-gen `494206b`, atlas `502bf31`; the remotes are `itsruthwik`'s, the
   user pushes): atlas `nldpe/{passes,models,graph_check,csim_check,rtl_check}.py` + `test_*.py` (no pytest: `cd atlas
   && .venv/bin/python -m nldpe.test_passes|test_graph_check|test_csim|test_rtl --out-dir <work folder>`),
   `example/nldpe/mlp.py [--R 128 --C 64 --M 1] [--check|--csim|--rtl] [--out-dir <dir>]`; gemm-ip-gen
@@ -40,14 +40,22 @@
   2026-11-10). A relative `OutputDir` in a config lands in `atlas/outputs/`; give an absolute one under `work/`. The
   author's folder `/mnt/vault0/jiajunh5/nl-dpe-fpl` checks out this branch; main's gitignored run outputs were moved
   to `/mnt/vault0/jiajunh5/nl-dpe-fpl-main-leftovers/`.
-- `dse/data.py --check-old` compares `results/old/` with its git sources byte for byte (commits `5287081`, `958ce53`
-  on `main`'s history); `attn_phases.py --write old` extracts the old simulator from git `958ce53` into `work/`.
+- `dse/stage1/data.py --check-old` compares `dse/results/stage1/old/` with its git sources byte for byte (commits
+  `5287081`, `958ce53` on `main`'s history); `dse/stage1/attn_phases.py --write old` extracts the old simulator from git
+  `958ce53` into `work/`. (2026-12-04: stage 1 moved to `dse/stage1/`, stage 2 is `dse/stage2/`; `dse/README.md` maps it.)
 - 2026-11-13 `dsp_study/` (the DSP / Hybrid / DPE-based head comparison; plan `dsp_study/exp.md`): a shape is a head name
   or `<n>x<d_model>x<d>`, `sweep` = the plan's 15 shapes; `scripts/run.py sweep sim --variant dpe --blocks attention
   --shapes sweep --dpe 128x64` (DPE cycles, the legacy simulator, 2 min); `scripts/dsp_cycles.py check | sweep` (the
   Hybrid and DSP-only cycle model); `tb/test_mapping_shapes.py`, `tb/test_dsp_cycles.py`, `scripts/check_modules.py`
   (the gates); `tb/check_core.py` (the core's regression, 49 cases, about 10 min at `--jobs 6`). Plots need
   `atlas/.venv/bin/python` (matplotlib).
+- 2026-12-04 the tree was committed on the user's request (push pending; the user pushes): dsp_study in 5 commits
+  `73b46bf` (full precision D39/D40), `bcf008e` (EXP check D38), `6fdca5f` (accuracy D41-D47, D49, with the user's
+  ACAM params.txt + zip, 1.8 MB), `a39102a` (page charts D32-D37, D48, D50), `f10006e` (exp.md, READMEs); `adca1ab`
+  (dse/ stage1 + stage2 move, another session's work, smoke ALL PASS first); `1c59654` (rtl/spec, sim path text);
+  then memory.md + LEDGER.md. Pre-commit check for dsp_study: every `tb/test_*.py` (14 files, 178 tests) and
+  `scripts/check_modules.py`. Open: CLAUDE.md, README.md, LEDGER.md and some specs still name `dse/docs/` and other
+  old stage-1 paths (text only; code references are docstrings).
 
 ## Invariants
 - **The crossbar pass** (`rtl/spec/xbar.md`, 2026-10-22): one bit plane of $R$ rows in per cycle, one plane of $C$
@@ -84,7 +92,7 @@
   every activation a new ACAM form (a case); no bias (every example `use_bias=False`, no `QBatchNormDense`; a `Gemm`
   with `has_bias` rejected); our code in a subfolder of each module it extends (the IP target gemm-ip-gen
   `src/targets/nldpe/`, names `nldpe_<R>x<C>`; the passes through hls4ml's public API and the config's `Flows`),
-  each module on its own `nl-dpe` branch; an unfused activation in soft logic, later on an identity tile (all
+  each module on its own `Max` branch (named `nl-dpe` until 2026-11-25); an unfused activation in soft logic, later on an identity tile (all
   2026-11-04). The goal is a correct run of the ATLAS flow with NL-DPE in it; the oracle (a simple model of NL-DPE,
   no device quantization or numerical error) is the only reference, nothing is compared with Keras, accuracy is a
   later study; we annotate the graph atlas's `convert` makes; values at NL-DPE nodes are 8-bit codes, their scale
@@ -397,8 +405,8 @@
   2026-11-20 (the user): that point = mean of seeds 11, 13 and the EXTRA seed 19 (`build.py run --seeds 19`,
   103.4 MHz) = 97.8 MHz; `status.IN_MEAN` names it, collect.merge takes it only with a valid record of the same
   key, rule and vpr_args (else SystemExit). Pipeline (`dsp_study/results/README.md`): collect.py -> head_sweep.py
-  (`--csv`) -> time_split.py -> page.py -> tb/test_head_sweep.py (31) + tb/test_page.py (21) -> render_page.py, light
-  and dark -> publish artifact B7NRWjkF4TYCG8gq9gKWvw (version 53). Results: `dsp_study/exp.md` section 10.
+  (`--csv`) -> time_split.py -> page.py -> tb/test_head_sweep.py (31) + tb/test_page.py (24) -> render_page.py, light
+  and dark -> publish artifact B7NRWjkF4TYCG8gq9gKWvw (version 56). Results: `dsp_study/exp.md` section 10.
   **2026-11-20 D28 (the user): the TURNING POINT IS OUT ("not useful"); the measure is the GAIN over the DSP-only
   baseline = DSP ADP / head ADP (higher is better) = area part (DSP tiles / tiles) x time part (DSP µs / µs), for
   BOTH the DPE-based and the Hybrid head.** head_sweep columns gain, gain_lo, gain_hi, area_gain, time_gain (no
@@ -488,6 +496,181 @@
   at 128x64 at each d_model, almost all CLBs. Chart 4 = diverging log bars P and C (green area, magenta cycles,
   hatched clock), gain line; chart 6 DELETED; chart 5 y = "Throughput density (GOPS per 1k tiles)" (still the D33
   estimate). `head_sweep.steps` removed. Not committed.
+  **LATER 2026-11-23, D35 (user), page v54:** the stacked log bars of D34 were "very weird and not intuitive";
+  chart 4 = TWO LINES per panel: projection win P (green, up triangles) and core loss 1/C (magenta, down
+  triangles), log axis, the region where win > loss shaded DPE blue; gain = win / loss; area/cycles/Fmax split only
+  in tooltips and the table. Say "Fmax", not "clock". At 128x64, n=2048 the core loss is flat ~x5 and the win
+  rises x2.7 -> x18: crossing between d_model 192 and 256.
+  **LATER 2026-11-23, D36 (user), page v55:** "we just say normalized ADP on the y-axis. and we are comparing the
+  DPE-based vs DSP-based, not hybrid": chart 4 = NORMALIZED ADP (DSP-based = 1, lower is better, log), three lines:
+  projections on crossbars (1/P, green, below 1), attention core on crossbars (1/C, magenta, above 1), DPE-based
+  head = product = 1/gain (blue), region below 1 shaded. Legend/tooltips never say Hybrid; only Definitions say
+  the split uses the Hybrid builds.
+  **LATER 2026-11-23, D37 (user), page v56:** the D36 labels did not say how the y value is calculated. Charts 4
+  and 5 ONLY name the heads DPE-based, Hybrid-based, DSP-based (charts 1-3, kernel charts, tables keep DSP-only /
+  Hybrid; data keys unchanged; `page.NAME45`). Chart 4: y "Normalized ADP (DSP-based = 1, log)"; legend = short
+  name + formula: Projections ADP(Hybrid-based R×64) ÷ ADP(DSP-based), Attention core ADP(DPE-based R×C) ÷
+  ADP(Hybrid-based R×64), DPE-based ADP(DPE-based R×C) ÷ ADP(DSP-based); "ADP = tiles × cycles ÷ Fmax"; tooltip
+  has the formula with the row's crossbars and "ratios: tiles × cycles ÷ Fmax".
+  **2026-11-29 D48 (user: the chart 4 legend is "too weird, too much, too confusing"), page v57:** a table of the
+  three heads above chart 4 (projections on DSPs / crossbars; core DSP DIMMs + table softmax / crossbar DIMMs + ACAM
+  softmax; crossbar none / R×64 / R×C); legend = "Projections: Hybrid-based ÷ DSP-based", "Attention core: DPE-based ÷
+  Hybrid-based", "DPE-based: DPE-based ÷ DSP-based = projections × attention core", no ADP(...) or crossbars (those
+  stay in the tooltip). Lesson: a formula legend needs the definition of each head next to it. Page v58: line names
+  "Projections to crossbars", "Attention core to crossbars", "Both (DPE-based)" (the user read "Projections" as the
+  projections alone; every value is of WHOLE heads, the Hybrid head is the middle step, so blue = green × pink).
+  **2026-12-03 D50, page v59:** chart 3 has a second figure, Hybrid ÷ DSP-only and Hybrid ÷ DPE-based on a LINEAR axis
+  (layout of chart 3, `page.chart_ratio`, test `t_each_ratio_has_its_mark_on_a_linear_axis`). Why Hybrid ÷ DPE-based is
+  ~constant (user asked): tiles = core + c·d_model, core fit (128x64) Hybrid 4,913 + 0.47/d_model, DPE 20,568 + 0.35,
+  DSP-only 5,076 + 66; so tiles ratio ≈ 4.2 at every d_model; cycles ratio 1.06 (n 128) -> 1.33 (n 2048), Fmax ~0.95:
+  4.2 × 1.06..1.33 × 0.95 = 3.9..5.4 (512x256: 6.0 × 1.03..1.33 × 1.08 = 6.8..8.8). Data checked, not an error.
+- 2026-11-23 D38 (user): fairness of the EXP unit. `dsp_study/exp_compare.py` (test `tb/test_exp_compare.py`, 8) prints
+  MSE vs numpy exp of 100 random int8 (seed 0): DPE-based = ACAM form (oracle `nldpe_ref.acam_transform`), DSP/Hybrid =
+  the 256-entry `exp8` table read from `dsp/softmax.v`. Finding: the two units give the SAME byte on all 256 inputs (the
+  table is generated from the ACAM form), so the MSE is equal. The softmax CARRY differs: DPE oracle carries l and o in
+  the log domain (EXP(LOG) drift, decision A), `dsp_softmax` multiplies alpha x l and alpha x o exactly on DSPs. The size
+  of that gap is not measured.
+  2026-11-23 `tb/check_nl.py` ALL PASS (32 cases, 0 wrong, iverilog, the user's go): `dpe_nldpe.v` in EXP and LOG mode and
+  the CLB table give the bytes of `forms.py` on every int8 input, so RTL ACAM = table = oracle. OPEN: the user wants a
+  better exp in the same 256x8 table "if we can", but the best table under the raw-numpy metric is degenerate (0 for x<0,
+  255 for x>=6: MSE on x<=0 1.8e4 -> 0.0012) and would break the softmax carry; it would also need a rebuild of the 42
+  DSP-only/Hybrid builds. Waiting for the user: whole-softmax comparison first, best table now, or a scaled table.
+  2026-11-23 REFRAME (user): DSP-only/Hybrid softmax is not bound by the DPE's 8 bits, so design a better exp/log there.
+  Facts read from the RTL: scores into `dsp_softmax` are int8 in BOTH heads (QK dsp_dimm SHIFT 5, OW 0 = sat8(sum>>5),
+  the DPE DIMM's NARROW; the DIMM can output raw sums: the PV instance has OW 21); P, l, alpha, o carry, output are 8 bit;
+  the arch DSP sop_4 has 9-bit operands. Projections differ: DSP-only sat8(XW >> ceil(log2 DM)), Hybrid trunc8(XW)
+  (crossbar REGULAR, wraps). Next (proposed, not started): Python accuracy study vs float attention (DPE oracle, as-built
+  DSP/Hybrid, wider regular softmax); needs a score scale (default: real logit = code / 16), the user decides.
+  2026-11-23 D39 (user: treat the DPE-based head as the baseline, redesign DSP-only and the Hybrid DIMM + softmax at "full
+  precision" under a 32-bit lane, all integer): `dsp_study/precision_bounds.py` (test `tb/test_precision_bounds.py`, 10)
+  prints the exact worst-case widths. Projection out = 15 + ceil(log2 d_model) = 23..25 bits. Arch DSP modes: 4 x 9x9
+  (sop_4), 2 x 18x19, 1 x 27x27 (+64-bit chain), fp16 x2, fp32 x1. Cap 32: Q,K <= 13 bits (QK^T 32 bits, 18x19), O <= 18
+  bits (O x Wo int8), F + wV <= 32 - log2 n, so P has F = 13 fraction bits at n = 2048 with V int8 (17 at n = 128); exp input
+  u = 4 integer + K fraction bits in log2 units with K = F - 1 (total P error 1.83 LSB at K = 12; 11.3 at K = 8). Risk
+  found: weights below 2^-(F+1) of the max round to 0, up to n 2^-(F+1) = 12.5 % of the max weight at n = 2048, F = 13.
+  Proposal only: score scale, F / V-width split and a cap on the accumulators wait for the accuracy study.
+  2026-11-24 REVIEW of D39 (scratch integer model `dsp_study/work/tmp/review_d39/check_design.py`, `check_more.py`, logs
+  beside them; n 2048, 64 rows, against float64). Wrong in D39: (1) F need not fall with n: keep P at 17 bits (the 18-bit
+  port of `int_sop_2`) and round each BLOCK sum of PV by log2 n - 7 bits; o stays 32 bits, l is 28 bits exact, the block
+  sum 29 bits. O error, gaussian logits sd 3 nat: 0.55 V LSB max (F 13) -> 0.02..0.05; worst tail 14.2 -> 1.0. (2) K = F - 1
+  is too strict: K = 12 gives the same O error as K = 16. (3) The integer-maximum shift carry doubles the tail bound (25 %,
+  not 12.5 %) and saves no DSP: the lane DSPs also do the final scale, and a 32-bit barrel shifter per lane costs more than
+  a DSP (estimate). Keep the exact maximum and a multiplier carry (o 32 x alpha 18 bits = two 18x19 products per lane).
+  (4) The arch `int_sop_2` has ax, bx 18 bits, ay, by 19 bits and a 37-bit result and chain (sop_4: 64). (5) The cut of d
+  to 18 bits adds to the exp error (2.2 LSB at F 13, not 1.83); round the cut in the carry path (truncation: +0.07 V LSB
+  bias). 2026-11-24, the user's go: `precision_bounds.py` (17 tests) and exp.md D39 (revision 47) now hold this form, with the
+  integer model in the script (`exp_unit`, `conv`, `softmax_pv`, `final_scale`; part 6 = its check against float64). The
+  final scale saturates O (the cut of l gives one code over at O = -128). K = 14 gives the same O error as K = 12. No
+  Verilog changed: the user gives the details of the new RTL design next.
+  2026-11-24 FULL-PRECISION RTL STAGE (the user): new folders `dsp_study/dsp/full_precision/` and
+  `dsp_study/hybrid/full_precision/`, each with a PLAN.md (the main plan is the dsp one). The user's 5 rules: the same five
+  .v files; each module keeps its ports, instances and mapping (lanes, chains, slots, FIFO depths, K/V memories), top pins
+  identical; each file is a copy of today's file with only the precision constants and the logic they need changed; each
+  edited file gets an iverilog run at the smallest size against a Python reference that prints the expected values; then
+  the head simulation at d_model 128, n = 128. Rule 6 (the user, the same day): the driver script that launches the
+  simulations and the VTR builds of a head is in that head's `full_precision/` folder (`run.py`, the steps of
+  `scripts/run.py`; `ref.py` and the testbenches in `dsp/full_precision/`, run files in `work/full_precision/`).
+  Goal: 6 builds against the page (DSP-only d_model 128 and 768; Hybrid
+  128x64 and 512x256 at both). The plan waits for approval with 3 decisions: o of 27 bits (one 27x27 DSP per lane, as
+  today; model O error 0.041 against 0.029 V LSB) or 32 bits (two DSPs per lane); a VTR smoke of `int_sop_2` and
+  `mult_add_int_27x27` first; O of 16 bits at the port of `dsp_attention`.
+  STATE 2026-11-24 (late): the user decided o 27 bits, the smoke first, O 16 bits. Steps 1 to 9 of the plan are DONE:
+  the five files in each folder, `ref.py` + `tb/` + `run.py` (ref | sim | vtr | table) in dsp/full_precision, `run.py`
+  in hybrid/full_precision, `scripts/check_modules.py` with the two folders as a second group, `tb/test_full_precision.py`
+  (13 tests). Each kernel, the core and the two heads (d_model 128, n 128) match the integer model bit for bit. The VTR
+  smoke of `int_sop_2` + `mult_add_int_27x27` passed (3 DSPs). DSPs: DSP-only 1,313 -> 1,834 and 6,433 -> 8,234;
+  Hybrid 289 -> 426 (128x64), 1,089 -> 1,634 (512x256); cycles +0.1 % at n = 2048. The Hybrid head at 512x256 also matches (the user's go).
+  BUILDS (the user's go of 2026-11-24: all 6, 24 flow runs; `work/full_precision/vtr_run/`; results in section 10 of
+  `dsp_study/dsp/full_precision/PLAN.md`; `python3 dsp_study/dsp/full_precision/run.py table`). 2026-11-25 02:00: 3 valid
+  (3 seeds each): DSP-only d_model 128 = 18,158 tiles, 67.8 MHz (today 13,558, 113.3), ADP 2.24x today's; Hybrid
+  512x256 = 18,020 / 18,256 tiles, 50.8 / 49.4 MHz (today 12,152 / 12,377, 84.5 / 83.1), ADP 2.47x / 2.48x. Against the
+  DPE-based head: DSP-only d_model 128 0.50 -> 1.11 (128x64), Hybrid 512x256 0.114 -> 0.28. Slowest paths = the maximum
+  of a word in the softmax (one-cycle tree of SB-bit compares, 18 / 24 LUT levels); next = routing to memory and DSP pins
+  (est. 87 MHz DSP-only, 58-63 MHz Hybrid with a register in the tree; no build). Hybrid 128x64 = 6,890 / 7,161 tiles,
+  68.2 / 70.6 MHz (today 4,956 / 5,257, 104.8 / 104.6), ADP 2.14x / 2.02x, against the DPE-based head 0.19 -> 0.40 and
+  0.21 -> 0.42; these 2 builds are a second run (the first stopped in the sizing step: 426 of 473 DSPs = 90.06 % after 4
+  tries; the user's go of 2026-11-25: 8 tries, D15, `scripts/build.py`, test `t_sizing_tries_8_targets`). ALL 6 VALID
+  (16:32): DSP-only d_model 768 = 66,530 tiles, 56.7 MHz (today 55,955, 65.3), ADP 1.37x, against the DPE-based head
+  3.70 -> 5.06 (128x64) and 2.59 -> 3.55 (512x256); 16.6 h, VPR peak 74.8 GiB; its 100 slowest paths = routing from a
+  register to memory pins on the 767x767 device (no LUT), so a register in the max tree does not help that point.
+  2026-11-27 ACCURACY FLOW (exp.md D43; D41's placeholder form is REPLACED): `python3 dsp_study/accuracy.py [--n ..]
+  [--dm ..]` = 5 wrappers (dpe(w,R,C), dsp_draft(w), dsp_full(w), hybrid_draft(w,R,C), hybrid_full(w,R,C)) ->
+  Attention.run(X): real values + quantization points (Adc per projection, ONE Exp table with a 2^k setting per use, ONE
+  Log table on 7-bit magnitude codes, Shift = power-of-two step ROUNDED to nearest, RowShift = per-row step for the
+  carried l, o); first run calibrates, second gives Y; same 8-bit X and W (q8) for all; SQNR dB per layer (total/alone);
+  target = dpe's SQNR of Y. The user's choices: shapes of the study, same input for all heads, random weights now, real
+  weights later, no tree training, "same ACAM weights for the same function". Differences from the RTL: rounding (RTL
+  floors: below 0 dB at n 2048) and per-row carry shifts (RTL's global >> log2 n zeroes small rows). Result on random
+  weights, 15 shapes (122 s, work/logs/accuracy_sweep.log): dsp-draft, dsp-full, hybrid-draft meet dpe at all 45 points,
+  hybrid-full below at 28 (O in units of V, 8 bits; O is 5-17 % of V on random data); dpe falls to 8.4-9.3 dB at n 2048
+  (log-domain carry of l, o through the one LOG table, ~1 % per block, same sign). Tests: 17 + 12 caught mutations
+  (work/tmp/mut/run.py). The full softmax stays bit-exact to ref.core.
+  2026-11-27 ACCURACY PAGE (exp.md D44): artifact https://claude.ai/artifact/3ADeJnguq9EQQBFjYcVowg = results/accuracy.html
+  from `scripts/accuracy_page.py` (reads work/accuracy/seed_<s>.json of `accuracy.py --seed s --json`; 8 seeds 11..37 run
+  as 8 parallel processes, ~2 min); v2 (the user: "too much words", CI not intuitive): only the figure of relative error %
+  vs float64 and a table dpe vs dsp-draft vs hybrid-draft; v3 (the user's meaning of "fair"): SIMILAR ACCURACY = largest /
+  smallest of the three mean errors <= limit (2x default = one bit; the reader sets it on the page); only then compare ADP.
+  At 128x64: similar at 10 of 15 shapes (all n <= 512; n 1024 borderline 1.94-2.05x; n 2048 ~4.1x, dpe 34-38 % vs drafts
+  8-9 %). One synthesis at N = 2048 does not change accuracy (full softmax: <= 1 LSB of O; FIFO depths hold values).
+  2026-11-28 REAL WEIGHTS (exp.md D45, the user's choices: real X, native lengths, plain attention, layer 0 head 0, no bias):
+  env dsp_study/.env/ (torch 2.15 cpu, transformers 5.24, datasets 5.2; 1.5 GB), data dsp_study/model_utils/ (hf/ cache
+  1.3 GB, heads/<model>_n<n>.npz 223 MB), both git-ignored. `.env/bin/python -I scripts/real_heads.py` records X (hook on
+  the query projection, models loaded with dtype=float32: SmolLM is stored in bfloat16) and head-0 weights of BERT-Tiny
+  (128), DeiT-T (192, n 197), BERT-Mini (256), DeiT-S (384), SmolLM-135M (576, n to 2048; MobileLLM is gated), BERT-base
+  (768); text = WikiText-2 test, images = clane9/imagenet-100 (Imagenette needs a loader script). transformers 5 names
+  the ViT projections layers.0.attention.q_proj (found by name suffix). `accuracy.py --heads FILE --json OUT` (16 files in
+  parallel, ~10 min; SmolLM n 2048 is the slow one); FullSoftmax pads n to a power of two with masked keys. Page v4 = these
+  results (panel per model, own y scale). Result at 128x64: dpe / dsp-draft / hybrid-draft within 1.04-1.78x at 15 of 16
+  shapes (errors 3.3-11 %), SmolLM n 2048: dpe 50 % vs 13 %; SmolLM errors >= 8.6 % for all (X outliers: max = 18.8 std).
+  The "similar accuracy" limit (2x default on the page) is still the user's open choice.
+  Same day, later (the user): n to 2048 for every model (BERT/DeiT above 512/197: X joins the inputs of consecutive windows
+  or images, cut to n; npz stores `native`; the page does NOT mark them: the user, 2026-11-29), crossbars 128x64 and 512x256 only
+  (accuracy.py SIZES; page = one panel group per crossbar). Ratio <= 2 at 27 of 28 shapes at 128x64, 21 of 28 at 512x256
+  (hybrid-draft better there: B_kv 32); draft errors also grow with n (their 7/8-bit carry per block).
+  2026-11-29 (exp.md D46, the user): page = ADDED error sqrt(e^2 - floor^2) per run (floor = float64 head on the 8-bit X
+  and W; `accuracy.py floor()`), INT8 yardstick (`int8_head()`: every tensor q8, P unsigned step max/255, float softmax;
+  `accuracy.py --heads F --base --json` = floor + INT8 records only, 7 s for 28 files), columns floor | INT8 | 5 designs |
+  "error precision bits" (log2 largest/smallest added error of dpe, dsp-draft, hybrid-draft; limit 1 bit) | bits above
+  INT8. FINDING: the INT8 yardstick's own added error explodes with n in BERT-Tiny / BERT-Mini / DeiT-S (one P step per
+  tensor zeroes small P), so it is a fair yardstick only at short n. THE USER REMOVED THE YARDSTICK (same day; code,
+  page and tests have the floor and the added error only). THE FLOOR = 8-bit X, W in AND 8-bit Y out, nothing rounded
+  inside (the user: every design reads and writes 8 bits; `accuracy.floor()` = q8(truth(q8 X, q8 W)["Y"])); added error
+  = sqrt(e^2 - floor^2); added <= floor <=> at most 0.5 bit lost ("at the 8-bit limit"). At 128x64 dsp-full is at the
+  limit at 24 of 28 shapes; the drafts and dpe mostly only at short n.
+  2026-11-29 PARETO (exp.md D47): the user rejected the floor as an "equivalence margin" (not standard; error is
+  continuous, larger is always worse; the task effect is a cliff, not levels). Page v12 adds "Cost against accuracy
+  (Pareto)": per model and crossbar, x = ADP / ADP of dpe (results/attention_sweep.csv, draft heads), y = added error /
+  dpe; lower left = dominates dpe. Result: hybrid-draft dominates dpe at 25 of 26 shapes (128x64; the other is equal error)
+  and 26 of 26 (512x256); dsp-draft dominates at 6 / 12, trade-off at 19 / 13 (dpe cheaper but less accurate, mostly
+  d_model >= 256), dpe dominates it at 1 (BERT-base n 128). Open: the trade-offs need the error the task accepts
+  (a noise-sensitivity sweep on a float model was offered). Page v13 (the user: lines of all n in one panel are too
+  crowded): buttons for n above the panels (first n = 512), one panel per model shows dpe (circle, always (1, 1)),
+  dsp-draft (square), hybrid-draft (diamond) at that n; dpe's added error and ADP under each title; counts at the
+  selected n and at all n. Across the full front, hybrid-draft is alone on the front at 49 of 52 shapes.
+  2026-11-29 PRECISION TABLE (exp.md D49), accuracy page v15, first section. The user found the 16-row form "too
+  detailed": now 5 rows (projections, QK^T, softmax, PV, output projection), each cell input bits -> output bits, the
+  float64 reference in the first column, the floor (D46) in the second (page v16; 8 -> float64, float64 inside,
+  float64 -> 8; the test checks acc.floor reads only 8-bit X and W and writes an 8-bit Y one rounding from truth). `accuracy_page.precision()` from ref.py constants; the test
+  `t_precision_matches_the_models` checks each cell against the model objects of accuracy.py and the stage chain (10 of 10
+  wrong cells caught). Values: dsp-full 8 -> 13 (Q, K), 8 (V); 13 -> 32; 32 -> 17; 17 (P), 8 (V) -> 16; 16 -> 8.
+  hybrid-full 8 -> 8; 8 -> 22; 22 -> 17; 17 (P), 8 (V) -> 8; 8 -> 8. dpe and drafts 8 -> 8 everywhere (dpe gives log P).
+  Pitfall: headless Chrome has a 500 px minimum window, so a 400 px screenshot looks cut; measure scrollWidth instead.
+  2026-11-25 ACAM DECISION TREES (exp.md D42; the user's files dsp_study/params.txt + bert.encoder.layer.0.attention.self.
+  matmul1.acam_exp.zip, BERT-Large on SQuAD): params.txt line = layer, function, scale s, zero point z (REAL, not an
+  integer), min and max of the OUTPUT from PTQ calibration (s = (max - min)/255, z = -min/s), bits, code range pos = 0..255
+  (y = s (q - z)); the zip has dt_bit_k.npy = (rows, 2) float intervals (lo, hi) OPEN of the real input x where bit k is 1
+  (nan = no limit, one ACAM row each), and the bits are a GRAY CODE (bit 0 64 rows ... bit 7 1 row, 128 rows); train_data.txt
+  = 5000 x evenly spaced over f^-1(output range), code floor(f(x)/s + z + 0.5) in float32, string MSB first; fully grown
+  sklearn trees (thresholds = midpoints). REFERENCE CODE: github HewlettPackard/nl-dpe TCAD (commit 4796f84; shallow sparse
+  clone in dsp_study/work/ext_nl_dpe/repo): tree/tree.py trains, models/utils/fuse.py class ACAM = the ACAM model (float in,
+  lo < x < hi, OR of rows, Gray decode, y = s(q - z)), AnalogMatmul = log1(|a|) + log2(|b|) -> exp per product, sign, exact
+  float sum; AnalogSoftmax = exp1(x - max) -> sum -> log -> exp2(x - max - log sum) (whole row); Linear = float GEMM + an
+  identity ACAM as the ADC. Load with np.load(allow_pickle=False). `python3 dsp_study/acam_dt.py`: within 1 LSB of the ideal
+  code, largest error 0.90 LSB (ideal 0.50), RMS equal. No sklearn / torch on this machine. Not in the oracle / sim / RTL
+  yet (needs the user's go).
+  Pitfalls: a driver named run.py beside scripts/run.py (import scripts/build.py only with scripts/ first in sys.path);
+  the exp scale follows the score width (c 36933, sh = max(0, SB - 21), E = min(17, SB - 4)), so a core test at d != 64
+  needs the reference with SB = 2 QB + log2 d.
 - 2026-11-16 pitfall: Yosys accepts a part select that is out of range (`t[LW-1:0]` at `LW = 0`) with a warning and
   sets the bit to undef; iverilog rejects it. `dsp_softmax` had six such selects at one word for each row of scores
   (the core at 512x128), so the old Hybrid 512x128 builds had undef logic and no simulation at that size. Before a

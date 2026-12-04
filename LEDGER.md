@@ -75,8 +75,10 @@ with the branch `nifa++`.
   to all submodule here. try it."): the local branches `nl-dpe` of atlas, gemm-ip-gen and hls4ml-gemm are renamed
   `Max` (the same commits); nl-dpe-fpl's `.gitmodules` says `branch = Max`; `CLAUDE.md`, the plan and the IP design
   say `Max`. Pushed by the agent on that word (dry runs first), bottom-up: hls4ml-gemm `Max` = `f5b3873` (new),
-  gemm-ip-gen `Max` = `494206b` (new), atlas `Max` `f0bc14f..502bf31` (a fast-forward), then this repository's
-  `nifa++`. hls4ml-gemm's remote is SSH on this machine (it was HTTPS, which cannot ask for a user name here).
+  gemm-ip-gen `Max` = `494206b` (new), atlas `Max` `f0bc14f..502bf31` (a fast-forward). This repository's push was
+  denied by the session's permission settings; you pushed `nifa++` (`c9bbef8..b98955c`). The new-machine recipe of
+  `docs/atlas_support.md`, run on a fresh clone, gives each repository the commit the one above names (44 s, 2.0 GB
+  before `make setup`). hls4ml-gemm's remote is SSH on this machine (it was HTTPS, which cannot ask for a user name here).
   Before that, the push to hls4ml-gemm was refused (no write access) and atlas alone would not do: its commit names
   the two submodules' commits.
 - **2026-11-23, the ATLAS work committed.** On your word ("lets wrap up the source files and edits we did and
