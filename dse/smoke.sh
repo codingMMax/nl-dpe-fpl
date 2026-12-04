@@ -30,11 +30,11 @@ step check_head_params python3 rtl/tools/check_head_params.py
 echo "[legacy]    the legacy simulator's ten tests (the published results' simulator)"
 step legacy_tests     python3 sim/legacy/f2_check.py --tag smoke
 echo "[dse]       the 90 builds: VTR tables + sim/ -> priced tables -> rankings -> fronts"
-step price            python3 dse/price.py --out "$OUT"
-step rank             env DSE_RESULTS="$OUT" python3 dse/rank.py
+step price            python3 dse/stage1/price.py --out "$OUT"
+step rank             env DSE_RESULTS="$OUT" python3 dse/stage1/rank.py
 MPL=${MPL_PYTHON:-python3}
 if "$MPL" -c "import matplotlib" 2>/dev/null; then
-  step plot_dse       env DSE_RESULTS="$OUT" "$MPL" dse/plot_dse.py
+  step plot_dse       env DSE_RESULTS="$OUT" "$MPL" dse/stage1/plot_dse.py
   echo "              fronts: work/smoke/results/adp/dse_la_fc.png, dse_la_attention.png, dse_adp_cross.png"
 else
   printf '  %-18s SKIP  no matplotlib in %s (set MPL_PYTHON)\n' plot_dse "$MPL"
@@ -42,6 +42,6 @@ fi
 echo
 sed -n '2,3p' "$LOGS/price.log"
 echo
-python3 dse/show.py dse/results --against "$OUT" | sed "s#$PWD/##g"
+python3 dse/stage1/show.py dse/results/stage1 --against "$OUT" | sed "s#$PWD/##g"
 echo
 if [ "$fails" -eq 0 ]; then echo "smoke: ALL PASS (logs work/smoke/logs/)"; else echo "smoke: $fails step(s) FAILED (logs work/smoke/logs/)"; exit 1; fi

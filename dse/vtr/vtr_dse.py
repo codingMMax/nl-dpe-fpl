@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""vtr_dse.py — VTR of the DSE builds (dse/docs/experiment.md §6 step 3, its launch plan) -> the new VTR tables
-dse/results/new/attn_vtr_results_new.csv and dse/results/new/fc_vtr_results_new.csv (dse/data.py tablePath; the layout of
+"""vtr_dse.py — VTR of the DSE builds (dse/stage1/docs/experiment.md §6 step 3, its launch plan) -> the new VTR tables
+dse/results/stage1/new/attn_vtr_results_new.csv and dse/results/stage1/new/fc_vtr_results_new.csv (dse/stage1/data.py tablePath; the layout of
 2026-11-02), regenerated in place (user, 2026-10-23: one set of result files; the tables hold this run's builds, each
 line replaced as its build completes; the previous run's lines leave the table at the first write). The old design's
-tables in dse/results/old/ are frozen: this driver never writes them.
+tables in dse/results/stage1/old/ are frozen: this driver never writes them.
 
 An attention build is one head (`att_head`) at the fixed mapping (the `head_params` defaults, experiment.md §4.2) for one
 shape (§3.2) on one crossbar config: 6 shapes x 9 configs = 54 builds (48 on the 8 configs of 2026-10-22; 72 on the 12
@@ -72,7 +72,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "sim"))
 sys.path.insert(0, str(HERE))                   # run_vtr.py and smoke.py: the generic VTR flow
 import smoke  # noqa: E402
-from dse import data  # noqa: E402
+from dse.stage1 import data  # noqa: E402
 from dse.space import CONFIGS, FC_SHAPES, SHAPES  # noqa: E402
 from run_vtr import build_vtr_command, find_vpr_log, parse_metrics, parse_resources  # noqa: E402
 from legacy.platform import area  # noqa: E402
