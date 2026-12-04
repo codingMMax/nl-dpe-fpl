@@ -63,7 +63,7 @@ def gates(sdir: Path) -> dict:
     if blifs:
         t = blifs[0].read_text(errors="replace")
         g.update(blif=blifs[0].name, dpe_cells=len(re.findall(r"^\.subckt dpe\b", t, re.M)),
-                 dsp_cells=len(re.findall(r"^\.subckt int_sop_4\b", t, re.M)),
+                 dsp_cells=len(re.findall(r"^\.subckt (?:int_sop_4|int_sop_2|mult_add_int_27x27)\b", t, re.M)),
                  ram_atoms=len(re.findall(r"^\.subckt (?:single|dual)_port_ram\b", t, re.M)),
                  latches=len(re.findall(r"^\.latch\b", t, re.M)))
     po = sdir / "parmys.out"

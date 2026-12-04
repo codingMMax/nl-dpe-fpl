@@ -123,6 +123,41 @@ def t_waiting_file_keeps_its_first_time():
     assert len(seen) == 2 and seen[0] == seen[1], seen                       # one arrival time over the whole wait
 
 
+
+def sized(name: str, avail: list, used: int = 426, area: float = 6923.0):
+    """sizing() on a fake pack: try k packs on a grid with avail[k] blocks of the busiest type (the last value repeats)."""
+    calls, said = [], []
+
+    def pack(blif, arch, wd, target):
+        k = min(len(calls), len(avail) - 1)
+        calls.append(target)
+        side = 168 + k
+        return 0, dict(device=f"{side}x{side}", util=area / side / side, busiest="dsp_top", busiest_util=used / avail[k])
+
+    old, build.pack = build.pack, pack
+    try:
+        out = build.sizing(dict(arch="a.xml"), bdir(name), dict(top="k"), dict(blif="b.blif"), said.append)
+    finally:
+        build.pack = old
+    return out, calls, said
+
+
+def t_sizing_tries_8_targets():
+    # the regression of 2026-11-25 (Hybrid 128x64, full precision): 426 of 473 DSPs = 90.06 % on tries 2 to 6, 484 at try 7
+    out, calls, said = sized("s1", [451, 462, 473, 473, 473, 473, 473, 484])
+    assert out and len(calls) == 8 and len(out["tries"]) == 7 and out["sized"]["busiest_util"] == 426 / 484, (out, calls)
+    assert out["sized"]["device"] == "175x175" and out["rule"] == status.RULE and "FAIL" not in "".join(said)
+    assert json.loads((TMP / "s1" / "size" / "size.json").read_text()) == out
+    assert calls[0] is None and all(a > b for a, b in zip(calls[1:], calls[2:])), calls       # each target is below the last
+    out, calls, said = sized("s2", [451, 473])                                               # never at 90 %: 8 tries, no record
+    assert out is None and len(calls) == 9 and "sizing: FAIL" in said[-1] and not (TMP / "s2" / "size" / "size.json").exists()
+    out, calls, said = sized("s3", [474])                                                    # 426 / 474 = 89.9 %: the auto size
+    assert out and len(calls) == 1 and out["target"] is None and out["vpr_args"] == [] and out["tries"] == []
+    out, calls, said = sized("s4", [473, 474])                                               # the first try is enough
+    assert out and len(calls) == 2 and out["vpr_args"] == ["--target_utilization", f"{calls[1]:.5f}"]
+    assert abs(calls[1] - 6923.0 / 168 / 168 * 0.9 / (426 / 473)) < 1e-12                    # U x 0.9 / M
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted((k, v) for k, v in globals().items() if k.startswith("t_")):

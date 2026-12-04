@@ -34,16 +34,17 @@ def _clog2(x: int) -> int:
     return (x - 1).bit_length()
 
 
-def _sequence(z: dict, RB: int, S: int, row_in) -> dict:
+def _sequence(z: dict, RB: int, S: int, row_in, run_more: int = 0, lat_more: int = 0) -> dict:
     """attn_core's sequencer, a cycle at a time, counters only. z: mapping.core_sizes; row_in(r): the cycle row r's
-    last word is in the core. Returns the softmax starts, the
+    last word is in the core. run_more, lat_more: more cycles in a softmax run and in the QK DIMM than the heads of
+    dsp/ and hybrid/ have (the full-precision heads, exp.md D40; default 0). Returns the softmax starts, the
     cycles, `starved` (score words read before they arrived: must be 0) and `slack` (the fewest cycles a score word had
     been ready when the softmax took it, as the testbench counts it)."""
     B, NTQ, T = z["B"], z["NTQ"], z["T"]
-    run = (B + 3) * T + S + 12                      # dsp_softmax: B + 2 slots, S + 1 of lq, the passes, a slot of O, 6
+    run = (B + 3) * T + S + 12 + run_more           # dsp_softmax: B + 2 slots, S + 1 of lq, the passes, a slot of O, 6
     t_a = [row_in(S * (a + 1) - 1) for a in range(RB)]                     # Q tile a in
     t_k = [row_in(z["BKV"] * (b + 1) - 1) for b in range(B)]               # K block b in
-    nj, lat = RB * B, NTQ + CH + 6
+    nj, lat = RB * B, NTQ + CH + 6 + lat_more
     taken = started = popped = starved = 0
     end_prev, jobs, starts = 0, [], []              # jobs: the first-arrival cycle of each started job's words
     ready = deque()                                 # the arrival cycle of every score word in the FIFO
@@ -82,8 +83,9 @@ def _sequence(z: dict, RB: int, S: int, row_in) -> dict:
                 back_to_back=RB * run + starts[0])
 
 
-def cycles(variant: str, n: int, dm: int, d: int, R: int, C: int) -> dict:
-    """start -> done of one head, with the softmax starts; ValueError outside the core's domain."""
+def cycles(variant: str, n: int, dm: int, d: int, R: int, C: int, run_more: int = 0, lat_more: int = 0) -> dict:
+    """start -> done of one head, with the softmax starts; ValueError outside the core's domain. run_more, lat_more:
+    as in _sequence."""
     if variant not in ("hybrid", "dsp"):
         raise ValueError("the model covers the hybrid and DSP-based heads; the DPE-based head is dpe_cycles.py")
     I = min(R, C)
@@ -110,17 +112,19 @@ def cycles(variant: str, n: int, dm: int, d: int, R: int, C: int) -> dict:
                                                     # TN = Q cycles of column fetch, n rows, CH - 2 of drain (dsp_gemm)
         row0, step = 8 * n + 1 + gemm + 2 + NTQ - 1, NTQ    # 8 token words a row, the GEMM, NTQ words a row out
         parts = dict(proj_start=8 * n + 1, gemm=gemm)
-    m = _sequence(z, n // S, S, lambda r: row0 + step * r)
+    m = _sequence(z, n // S, S, lambda r: row0 + step * r, run_more, lat_more)
     return dict(variant=variant, n=n, d_model=dm, d=d, dpe=f"{R}x{C}", S=S, **m, **parts)
 
 
-def cycles_o(variant: str, n: int, dm: int, d: int, R: int, C: int) -> dict:
+def cycles_o(variant: str, n: int, dm: int, d: int, R: int, C: int, run_more: int = 0, lat_more: int = 0,
+             o_vpd: int = 4) -> dict:
     """start -> done of a head with the output projection (hybrid_attention_o, dsp_attention_o).
     The O words of softmax run r leave the head in T cycles that end 4 cycles before the end of the run. o_rows gives
     the first word 3 cycles after the first O word. Hybrid: xpose and gemm_top take a row in 10 cycles, and a row is
     28 cycles from its first word in to its last plane word out (simulations of 2026-11-16 at 128x64 and 512x128). DSP-only: one pass for each softmax run: S 8 load words, the GEMM,
-    then the S rows out; the next pass loads after the done of the pass before."""
-    m = cycles(variant, n, dm, d, R, C)
+    then the S rows out; the next pass loads after the done of the pass before. run_more, lat_more: as in _sequence.
+    o_vpd: the values on one DSP of the DSP-only output projection (4; 2 with O of 16 bits, exp.md D40)."""
+    m = cycles(variant, n, dm, d, R, C, run_more, lat_more)
     S, T, run = m["S"], m["T"], m["run"]
     Q = min(R, C) // 8
     NTQ = d // Q
@@ -133,7 +137,7 @@ def cycles_o(variant: str, n: int, dm: int, d: int, R: int, C: int) -> dict:
         last_y = last_row_in + 28
         parts = dict()
     else:
-        nc = d // 4 // CH                                           # chains in one lane: the inner dimension is d
+        nc = d // o_vpd // CH                                       # chains in one lane: the inner dimension is d
         tl = _clog2(nc) if nc > 1 else 0
         vl = CH + 4 + (tl - 1 if tl > 1 else 0)
         ni = dm // 3 if dm % 3 == 0 else dm                         # columns of one instance
@@ -147,9 +151,11 @@ def cycles_o(variant: str, n: int, dm: int, d: int, R: int, C: int) -> dict:
     return dict(m, head_cycles=m["cycles"], cycles=last_y + 1, o_last_word=last_y, **parts)
 
 
-def core_cycles(n: int, d: int, R: int, C: int, rate: int, rpc: int = 0, spread: int = 0) -> dict:
+def core_cycles(n: int, d: int, R: int, C: int, rate: int, rpc: int = 0, spread: int = 0, run_more: int = 0,
+                lat_more: int = 0) -> dict:
     """start -> done of attn_core alone as tb/check_core.py drives it: a row of Q, K and V per `rate` cycles from the
-    cycle after start (row r in at rate r + NTQ; its words over 8 cycles with `spread`), the core's RPC = rpc."""
+    cycle after start (row r in at rate r + NTQ; its words over 8 cycles with `spread`), the core's RPC = rpc.
+    run_more, lat_more: as in _sequence."""
     I = min(R, C)
     S, Q = min(n, I), I // 8
     bad = mapping.core_guard("dsp", n, d, Q, S, CH, rpc)
@@ -157,7 +163,7 @@ def core_cycles(n: int, d: int, R: int, C: int, rate: int, rpc: int = 0, spread:
         raise ValueError(f"the core at n {n}, d {d}, {R}x{C} is outside its domain: " + "; ".join(bad))
     z = mapping.core_sizes("dsp", n, d, Q, S, CH, rpc)
     row0 = 8 if spread else z["NTQ"]
-    m = _sequence(z, n // S, S, lambda r: row0 + rate * r)
+    m = _sequence(z, n // S, S, lambda r: row0 + rate * r, run_more, lat_more)
     return dict(n=n, d=d, dpe=f"{R}x{C}", S=S, rate=rate, rpc=rpc, **m)
 
 

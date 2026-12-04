@@ -238,7 +238,8 @@ def sizing(s: dict, bd: Path, key: dict, cache: dict, say) -> dict | None:
     """The target utilization of one build (exp.md D15): the busiest block type at most HEADROOM used. A packing at
     VPR's auto size gives the busiest type's use M and the device utilization U; the target is U x HEADROOM / M (the
     grid grows by M / HEADROOM). A packing at that target checks it; a type above HEADROOM lowers the target and packs
-    again (4 times at the most). M at or below HEADROOM at auto size: the auto size. Writes size/size.json."""
+    again (8 times at the most: the DSP count of a grid grows in steps). M at or below HEADROOM at auto size: the auto
+    size. Writes size/size.json."""
     sz = bd / "size"
     f = sz / "size.json"
     if f.is_file():
@@ -253,7 +254,7 @@ def sizing(s: dict, bd: Path, key: dict, cache: dict, say) -> dict | None:
     tries, target, at = [], None, auto
     if auto and auto["busiest_util"] > status.HEADROOM:
         target = auto["util"] * status.HEADROOM / auto["busiest_util"]
-        for k in range(4):
+        for k in range(8):
             rc, at = pack(cache["blif"], s["arch"], sz / f"try{k + 1}", target)
             tries.append(dict(target=round(target, 5), device=(at or {}).get("device"), busiest=(at or {}).get("busiest"),
                               busiest_util=(at or {}).get("busiest_util")))
