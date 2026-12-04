@@ -5,6 +5,7 @@
 | `results.csv` | the comparison at 128x64: one row per variant and block at BERT-Tiny, plus the softmax alone at three more shapes, every number with the run folder it came from |
 | `attention_o_n2048.csv` | the 78 points of the sweep (exp.md section 3), one row each, from the VTR builds at $n = 2048$ (`work/vtr_run`). `seeds`: the seeds in the mean; `fmax_seed_mhz`: their Fmax; `fmax_mhz`: the mean (D17); `fmax_min_mhz`, `fmax_max_mhz`: the spread (R1); `accepted`: a seed that does not route and that the plan accepts (D24, D27); `extra`: an extra seed, not in the mean, except a seed that `status.IN_MEAN` names (D27: seed 19 of DPE-based 576 at $512 \times 128$ is in `seeds` and in the mean); `done`: the seeds of the plan that are valid or accepted |
 | `attention_sweep.csv` | the 390 rows of the sweep: head, crossbar, $d_{model}$, $n$, the DIMM share of the FLOPs `dimm_share` (percent); tiles and Fmax from the build at $n = 2048$, cycles at each $n$, µs, ADP, the throughput per area `inf_s_tile` ($10^{6} / \mathrm{ADP}$), the compute density `mflop_s_tile` (the FLOPs of one inference times `inf_s_tile`, in MFLOP/s per tile; D30, no chart since D31), the `gain` over the DSP-only head (its ADP over the ADP of the head: higher is better; exp.md section 4, D28), its seed range (`gain_lo`, `gain_hi`) and its two parts (`area_gain` = DSP-only tiles / tiles, `time_gain` = DSP-only µs / µs) |
+| `time_split.csv` | the 390 rows of the sweep in three parts (D32): `fill` (the start to the first $QK^\top$ job), `core` ($QK^\top$, softmax, $PV$), `drain` (the output projection after the core), in cycles; `cycles` = fill + core + drain = the cycles of `attention_sweep.csv`; `scores_per_cycle` = $n^2$ / core. Chart 5 takes the core cycles at $n = 2048$ |
 | `dpe_vs_dsp.html` | the source of the published page (artifact `B7NRWjkF4TYCG8gq9gKWvw`); the publish step adds the HTML frame |
 
 Columns of `results.csv`: `variant` (dpe, hybrid, dsp), `block`, `size` (the head name, or the standalone size),
@@ -34,6 +35,7 @@ The files are generated in this order, from `dsp_study/`:
 ```
 python3 scripts/collect.py --csv results/attention_o_n2048.csv
 python3 scripts/head_sweep.py --csv results/attention_sweep.csv
+python3 scripts/time_split.py      # about 2 minutes with 12 processes
 python3 scripts/page.py
 python3 tb/test_head_sweep.py
 python3 tb/test_page.py
@@ -55,8 +57,17 @@ python3 tb/test_page.py
   becomes better; (b) the break-even map (`head_sweep.break_even`), the region of $d_{model}$ and $n$ where the
   DPE-based head is better, with the seed range and the six models. (3) One row for each
   crossbar, a panel for each $d_{model}$: the FLOPs share behind and the throughput per area of the three heads in
-  front (right axis, log; higher is better; D31). `--builds` and `--out` write a draft from another builds file to
-  another page file.
-- A value that a point does not have takes out only its own cell or mark; the chart names it.
+  front (right axis, log; higher is better; D31). (4) One row for each crossbar, a panel for $n$ = 128 and 2048,
+  $d_{model}$ on the x axis: the normalized ADP (DSP-based = 1, lower is better, log axis) of the projections
+  (ADP of Hybrid-based $R \times 64$ ÷ ADP of DSP-based), the attention core (ADP of DPE-based $R \times C$ ÷ ADP of
+  Hybrid-based $R \times 64$) and the DPE-based head (their product), the region where the head is below 1 shaded
+  (`head_sweep.effects`, exp.md section 4, D36, D37). (5) The throughput density of the attention core at
+  $n = 2048$, in GOPS per 1k tiles, of each head against the crossbar (`head_sweep.core`; the core area is an
+  estimate; D33). Charts 4 and 5 name the heads DPE-based, Hybrid-based and DSP-based (D37).
+  `--builds`, `--split` and `--out` write a draft from other files to another page file.
+- `time_split.py` takes the parts of the Hybrid and DSP-only heads from `dsp_cycles.py` and runs the legacy
+  simulator for the first $QK^\top$ job of each DPE-based point. It stops if a row does not add up to the cycles of
+  the sweep, or if the end of the head differs from `head_cycles` of the record.
+- A value that a point does not have takes out only its own cell, mark or bar; the chart names it.
 - `scripts/render_page.py --page <file>` (with `atlas/.venv/bin/python`) writes PNG files of a page source, light and
   dark, to `work/tmp/page_render/`. Look at them before a publish.

@@ -92,12 +92,18 @@ each RTL file gives its function and its main numbers in 15 lines or fewer; each
 dpe/ dsp/ hybrid/   the RTL, one file per block: <variant>/<block>.v (proj, dimm, softmax, nl, attention); the three
                     folders have the same five files (2026-11-13). The hybrid kernel files are byte copies:
                     proj.v of dpe/, dimm.v and softmax.v of dsp/ (2026-11-16; scripts/check_modules.py checks it)
+dsp/full_precision/ hybrid/full_precision/
+                    the second RTL of the DSP-only and of the Hybrid head, with the precision of exp.md D39 (D40):
+                    the same five files, a PLAN.md, the driver run.py (ref | sim | vtr | table), and in dsp/: ref.py
+                    (the expected values) and tb/ (the testbenches and the DSP simulation models). The files of
+                    dsp/ and hybrid/ are the heads of the page and do not change
 arch/               nl_dpe_128x64_auto_both.xml (the study's FPGA; scripts/arch.py derives any RxC) and clock.sdc
 scripts/            run.py (gen | sim | vtr | sweep | table), mapping.py (shapes -> parameters), gen.py (the launch
                     file), vtr.py (the flow and the gates), arch.py, dpe_cycles.py (the legacy simulator),
                     gen_nl_table.py (the CLB tables), check_modules.py (the gate on the RTL copies), import_runs.py
                     (the VTR records of builds made before the move, with their provenance); the sweep at n = 2048:
-                    build.py (the VTR builds), collect.py, dsp_cycles.py (the cycle model), head_sweep.py, page.py,
+                    build.py (the VTR builds), collect.py, dsp_cycles.py (the cycle model), head_sweep.py,
+                    time_split.py (fill, core and drain of each point), page.py,
                     render_page.py (PNG files of the page, light and dark), mem_plan.py and mem_profiles.json (the
                     memory of parallel builds against the time), overuse.py (where the overused wires of a
                     failed route are, read-only)
@@ -105,6 +111,8 @@ status.py           the state of the plan of exp.md section 3: points, seeds, ca
 tb/                 the testbenches (tb_*.v, int_sop_4.v), the checkers (check_*.py), the references and framing
                     (head_ref.py, forms.py, framing.py), the tests of the scripts (test_*.py)
 results/            the final numbers and the page; results/README.md lists each file
+.env/               not tracked: the Python environment of scripts/real_heads.py (torch for the CPU, transformers, datasets, pillow; D45)
+model_utils/        not tracked: hf/ (the models and datasets from Hugging Face) and heads/ (the recorded heads, <model>_n<n>.npz; D45)
 work/               not tracked: work/vtr_run/ (the VTR builds of scripts/build.py), work/runs/ (cycle records), work/tb/ (checker cases),
                     work/tmp/
 design_notes.md     the design note of the output projection (2026-11-13)
@@ -158,12 +166,24 @@ python3 dsp_study/scripts/run.py gen|sim|vtr|all <dpe|hybrid|dsp|all> <block> <s
 python3 dsp_study/scripts/run.py sweep <step> [--variant all] [--blocks ...] [--shapes ...] [--jobs 8]
 python3 dsp_study/scripts/run.py table [--json FILE] [--csv dsp_study/results/results.csv]
 python3 dsp_study/scripts/check_modules.py [--diff]                the gate on the RTL copies
+python3 dsp_study/exp_compare.py                                    the EXP unit of the DPE-based head (ACAM) and of the DSP/Hybrid heads (table) against numpy exp (D38)
+python3 dsp_study/precision_bounds.py [--cap 32] [--n 2048]           the bit width of each stage of the integer head (projection, QK^T, softmax, PV, output), the DSP mode, and the integer model of the softmax against float64 (D39)
+python3 dsp_study/acam_dt.py [--zip FILE] [--params FILE]            the ACAM EXP as decision trees (BERT-Large layer 0, matmul1) against numpy exp (D42)
+python3 dsp_study/accuracy.py [--n 128 2048] [--dm 128] [--d 64] [--seed 11 ...] [--json FILE]     the SQNR of the 5 head implementations (dpe, dsp and hybrid draft and full) against a float64 attention, each layer, and the same-accuracy target (D43)
+dsp_study/.env/bin/python -I dsp_study/scripts/real_heads.py [--models bert-tiny ...]     head 0 of layer 0 of the 6 source models with real inputs, to model_utils/heads/ (downloads to model_utils/hf/; D45)
+python3 -I dsp_study/accuracy.py --heads dsp_study/model_utils/heads/<model>_n<n>.npz --json dsp_study/work/accuracy_real/<model>_n<n>.json     the 5 implementations on a recorded head, each of its 8 runs (D45)
+python3 dsp_study/scripts/accuracy_page.py     results/accuracy.html from work/accuracy_real/*.json: the error against the float64 reference for each model, and the ratio of the errors of dpe, dsp-draft and hybrid-draft (D44, D45)
+python3 dsp_study/dsp/full_precision/run.py ref|sim <module> | vtr <d_model> [--dry] | table
+python3 dsp_study/hybrid/full_precision/run.py ref|sim <core|head> | vtr <d_model> <RxC> [--dry] | table
+                                                                    the full-precision heads (D40): the expected values of a module, its iverilog
+                                                                    check, a build (only on the user's go), the table against the page
 python3 dsp_study/tb/check_<xpose|gemm|dimm|proj|softmax|nl>.py     the fixed test cases of a module (iverilog)
 python3 dsp_study/tb/check_core.py [--jobs 14]                      the attention core alone (3.5 min)
 python3 dsp_study/tb/check_attention.py --variant hybrid|dsp [--jobs 14]     a head end to end (hybrid 2 min, DSP 13)
 python3 dsp_study/tb/check_attention_o.py --variant hybrid|dsp --NSEQ 32 --DM 64 --D 32   with output projection
 python3 dsp_study/tb/check_dimm.py                                  the DSP DIMM
 python3 dsp_study/scripts/mapping.py 128x64                         every head's blocks, variants, expected counts
+python3 dsp_study/scripts/time_split.py [--jobs 12]                 fill, core and drain of each point (2 min)
 atlas/.venv/bin/python dsp_study/scripts/render_page.py [--page FILE]   the page as PNG files, light and dark, before a publish
 python3 dsp_study/scripts/mem_plan.py profiles | plan FILE | selftest   the memory of a schedule of builds
 ```
@@ -189,6 +209,9 @@ generator, elaboration, the flow), `sim/legacy` (the DPE cycles), `rtl/sim` (the
 | 7 | the two heads, `hybrid_attention` and `dsp_attention` (`tb/check_attention.py`: 32 hybrid cases, 30 DSP since 2026-11-14) | done 2026-11-10 at BERT-Tiny: hybrid 4,648 tiles, 120.4 MHz, 3,791 cycles; DSP-based 9,957 tiles, 112.7 MHz, 5,700 cycles; DPE-based 20,164 tiles, 116.0 MHz, 3,920; the six shapes in Results (step 8) |
 | 8 | the other five shapes for every block and variant; the DPE head rows import the stage-1 builds (seed 11) | the heads: done 2026-11-11 at all six shapes, seed 11 (the user's choice: one seed, heads only), the DPE rows imported from the stage-1 DSE sweep; the projection and DIMM blocks at the other shapes: open |
 | 9 | the three heads with output projection: the DSP-only head, and the DPE-based and Hybrid heads at six crossbars, each at six $d_{model}$ and $n$ = 128 to 2048 (`exp.md` sections 3 to 10) | done 2026-11-20: 78 points, three seeds each at $n = 2048$; results in `exp.md` section 10, `results/attention_sweep.csv` and the page `results/dpe_vs_dsp.html` |
+| 10 | the full-precision RTL of the DSP-only and the Hybrid head (`dsp/full_precision/`, `hybrid/full_precision/`; `exp.md` D40) | RTL, references and checks done 2026-11-24 (each kernel, the core and the two heads at $d_{model}$ 128, $n$ 128 match the integer model of `precision_bounds.py`); the 6 builds of 2026-11-25 are valid (ADP 1.4 to 2.5 times today's; `dsp/full_precision/PLAN.md` section 10) |
+| 11 | the accuracy of the 5 head implementations against a float64 attention (`accuracy.py`, `tb/test_accuracy.py`; `exp.md` D41, D43) | the flow of D43 (2026-11-27: the ACAM in its real form, the same 8-bit inputs, calibration, SQNR): on the real weights and inputs of the 6 source models (D45, 2026-11-28: head 0 of layer 0, $n$ to 2048 with joined inputs above the native length, 8 runs, crossbars $128 \times 64$ and $512 \times 256$), the errors of `dpe`, `dsp-draft` and `hybrid-draft` are within a factor of 2 at 27 of 28 shapes at $128 \times 64$ and 21 of 28 at $512 \times 256$; page `results/accuracy.html` (D44) |
+| 12 | the ACAM EXP as decision trees of BERT-Large (`acam_dt.py`, `tb/test_acam_dt.py`; `exp.md` D42; the user's files `params.txt` and the archive of layer 0, matmul1) | done 2026-11-25: 128 ACAM rows (Gray code); within 1 LSB of the ideal 8-bit code, largest error 0.90 LSB of $e^x$ (ideal 0.50), RMS 0.20 LSB (ideal 0.20) |
 | — | 2026-11-10: the study moved from `work/dsp_study/` into this folder (in git since 2026-11-21) | every checker has since been run from here, and every hybrid and DSP circuit of the table below was built here except the three imported softmax builds the CSV's `note` column names; the DPE rows' VTR records are imported (`scripts/import_runs.py`), their cycles re-run here |
 
 ## Results
