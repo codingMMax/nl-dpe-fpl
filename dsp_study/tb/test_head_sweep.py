@@ -18,6 +18,7 @@ sys.path.insert(0, str(HERE.parent / "scripts"))
 import collect  # noqa: E402
 import head_sweep as hs  # noqa: E402
 import status  # noqa: E402
+import time_split  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp(prefix="head_sweep_", dir=HERE.parent / "work" / "tmp"))
 KEY = dict(top="t", arch="a")
@@ -323,6 +324,159 @@ def t_break_even_interpolates_log_gain_in_d_model():
     for xs_, ys in (([1, 1], [0.5, 2]), ([2, 1], [0.5, 2]), ([1], [0.5]), ([1, 2, 3], [0.5, 2]),
                     ([1, 2], [0.0, 2]), ([1, 2], [-1.0, 2]), ([1, 2], [float("nan"), 2]), ([1, 2], [0.5, float("inf")])):
         assert raises(hs.break_even, xs_, ys), (xs_, ys)
+
+
+def t_pair_is_area_times_cycles_times_clock():
+    a, b = dict(tiles=10, cycles=20, fmax_mhz=100.0), dict(tiles=5, cycles=40, fmax_mhz=50.0)
+    v = hs.pair(a, b)                                       # ADP a = 2, ADP b = 4: b is half as good
+    assert (v["area"], v["cycles"], v["clock"]) == (2.0, 0.5, 0.5) and close(v["total"], 0.5), v
+    assert close(v["total"], hs.adp(10, 20, 100.0) / hs.adp(5, 40, 50.0))
+    for k in ("tiles", "cycles", "fmax_mhz"):
+        assert hs.pair(dict(a, **{k: None}), b) is None and hs.pair(a, dict(b, **{k: None})) is None, k
+
+
+def t_effects_multiply_to_the_gain_and_isolate_one_unit():
+    b, dpe = fake(dms=hs.DMODEL)
+    b[(hs.HYB, "512x64", 256)].update(tiles=2000)            # the base of the R = 512 rows
+    b[(hs.DPE, "512x256", 256)].update(tiles=8000, fmax=50.0)
+    rows = hs.points(b, dpe)
+    ef = hs.effects(rows)
+    assert len(ef) == len(hs.SIZES) * len(hs.DMODEL) * len(hs.SEQ) == 180, len(ef)
+    gain = {(r["dpe_size"], r["d_model"], r["n"]): r["gain"] for r in rows if r["head"] == hs.DPE}
+    for e in ef:
+        assert close(e["gain"], gain[(e["dpe_size"], e["d_model"], e["n"])]), e
+        assert close(e["gain"], e["proj"]["total"] * e["core"]["total"]) and e["base"] == e["dpe_size"].split("x")[0] + "x64"
+        for k in ("proj", "core"):
+            v = e[k]
+            assert close(v["total"], v["area"] * v["cycles"] * v["clock"]), v
+    one = next(e for e in ef if (e["dpe_size"], e["d_model"], e["n"]) == ("512x256", 256, 2048))
+    c = {k: hs.cycles(h, sz, 2048, 256, dpe) for k, h, sz in (("dsp", hs.DSP, hs.NO_XBAR), ("h64", hs.HYB, "512x64"),
+                                                             ("dpe", hs.DPE, "512x256"))}
+    p_, k_ = one["proj"], one["core"]
+    assert (p_["area"], p_["clock"]) == (0.5, 1.0) and close(p_["cycles"], c["dsp"] / c["h64"]), p_     # 1000 / 2000 tiles
+    assert (k_["area"], k_["clock"]) == (0.25, 0.5) and close(k_["cycles"], c["h64"] / c["dpe"]), k_    # 2000 / 8000, 50 MHz
+    other = next(e for e in ef if (e["dpe_size"], e["d_model"], e["n"]) == ("512x256", 192, 2048))
+    assert (other["proj"]["area"], other["core"]["area"], other["core"]["clock"]) == (1.0, 1.0, 1.0), other
+
+
+def t_effects_with_a_missing_value_or_row():
+    b, dpe = fake(dms=hs.DMODEL, skip=(("512x128", 512, 192),))
+    ef = hs.effects(hs.points(b, dpe))
+    gone = [e for e in ef if e["gain"] is None]
+    assert [(e["dpe_size"], e["d_model"], e["n"]) for e in gone] == [("512x128", 192, 512)], gone
+    assert gone[0]["proj"] is not None and gone[0]["core"] is None, gone
+    b, dpe = fake(dms=hs.DMODEL)
+    b[(hs.DSP, hs.NO_XBAR, 128)].update(fmax=None, fmax_lo=None, fmax_hi=None)
+    ef = hs.effects(hs.points(b, dpe))                      # no DSP-only Fmax: no projection effect at d_model 128
+    assert all((e["proj"] is None) == (e["d_model"] == 128) for e in ef)
+    assert all(e["core"] is not None for e in ef) and sum(e["gain"] is None for e in ef) == len(hs.SIZES) * len(hs.SEQ)
+    rows = [r for r in hs.points(*fake(dms=hs.DMODEL)) if (r["head"], r["dpe_size"]) != (hs.HYB, "512x64")]
+    assert raises(hs.effects, rows)                     # the base of the R = 512 rows is missing: stop
+    keep = hs.SIZES
+    hs.SIZES = ("512x128",)                             # a crossbar with no R x 64 base in the plan
+    try:
+        assert raises(hs.effects, hs.points(*fake(dms=hs.DMODEL)))
+    finally:
+        hs.SIZES = keep
+
+
+def t_fit_zero_is_the_line_at_zero():
+    xs = list(hs.DMODEL)
+    assert close(hs.fit_zero(xs, [5000 + 3 * x for x in xs]), 5000)          # an exact line: its value at 0
+    assert close(hs.fit_zero([1, 2], [3, 5]), 1) and close(hs.fit_zero([1, 2, 3], [2, 2, 2]), 2)
+    assert close(hs.fit_zero([0, 2, 0, 2], [0, 4, 2, 2]), 1)                  # noise: the least-squares line y = 1
+    assert close(hs.fit_zero([128, 768], [13558, 55955]), 13558 - 128 * (55955 - 13558) / 640)
+    for bad in (([1], [1]), ([1, 1], [1, 2]), ([1, 2], [1]), ([], []), ([1, 2], [float("nan"), 1]),
+                ([1, float("inf")], [1, 2])):
+        assert raises(hs.fit_zero, *bad), bad
+
+
+def core_split(rows, core=100_000):
+    """A time split at n = CORE_N for each row there: the same core at each d_model."""
+    return {(r["head"], r["dpe_size"], r["d_model"], r["n"]): time_split.split(r["n"], 1000, 1000 + core, 2000 + core)
+            for r in rows if r["n"] == hs.CORE_N}
+
+
+def t_core_alone_area_fmax_gops_and_density():
+    b, dpe = fake(dms=hs.DMODEL)
+    for dm in hs.DMODEL:
+        b[(hs.HYB, "512x128", dm)].update(tiles=3000 + 2 * dm)              # the core 3000, the projections 2 d_model
+        b[(hs.DSP, hs.NO_XBAR, dm)].update(tiles=5000 + 60 * dm)             # DSP projections grow fast with d_model
+        b[(hs.DPE, "512x256", dm)].update(fmax=100.0 + dm)                   # only the first d_model gives the Fmax
+    b[(hs.HYB, "512x128", 128)].update(fmax=80.0)
+    rows = hs.points(b, dpe)
+    r = hs.core(rows, core_split(rows))
+    assert set(r) == set(hs.SERIES), set(hs.SERIES) - set(r)
+    v = r[(hs.HYB, "512x128")]
+    ops = 4 * 2048 ** 2 * 64
+    assert close(v["area"], 3000) and v["fmax"] == 80.0 and v["cycles"] == 100_000, v
+    assert close(v["gops"], ops * 80e6 / 100_000 / 1e9) and close(v["density"], v["gops"] / 3000 * 1000), v
+    assert close(r[(hs.DSP, hs.NO_XBAR)]["area"], 5000) and close(r[(hs.DPE, "64x64")]["area"], 1000)
+    assert r[(hs.DPE, "512x256")]["fmax"] == 228.0                           # the build at d_model 128
+    b2 = {k: dict(v_) for k, v_ in b.items()}
+    b2[(hs.HYB, "512x128", 768)].update(tiles=None)                          # one build has no tiles: the line of five
+    rows2 = hs.points(b2, dpe)
+    assert close(hs.core(rows2, core_split(rows2))[(hs.HYB, "512x128")]["area"], 3000)
+
+
+def t_core_alone_with_missing_or_bad_values():
+    b, dpe = fake(dms=hs.DMODEL)
+    b[(hs.HYB, "512x128", 128)].update(fmax=None, fmax_lo=None, fmax_hi=None)    # no Fmax at the first d_model
+    for dm in hs.DMODEL[1:]:
+        b[(hs.HYB, "64x64", dm)].update(tiles=None)                           # one build with tiles: no line
+    rows = hs.points(b, dpe)
+    ts = core_split(rows)
+    del ts[(hs.DPE, "256x64", 128, hs.CORE_N)]                                # no split at the first d_model
+    del ts[(hs.DPE, "128x64", 768, hs.CORE_N)]                                # no split at another d_model: no harm
+    r = hs.core(rows, ts)
+    assert set(hs.SERIES) - set(r) == {(hs.HYB, "512x128"), (hs.HYB, "64x64"), (hs.DPE, "256x64")}, set(hs.SERIES) - set(r)
+    assert hs.core([], {}) == {}
+    ts = core_split(hs.points(*fake(dms=hs.DMODEL)))
+    k = (hs.DPE, "512x64", 576, hs.CORE_N)
+    ts[k] = time_split.split(hs.CORE_N, 1000, 1000 + 100_600, 2000 + 100_600)    # the core 0.6 % longer: stop
+    assert raises(hs.core, hs.points(*fake(dms=hs.DMODEL)), ts)
+    ts[k] = time_split.split(hs.CORE_N, 1000, 1000 + 100_400, 2000 + 100_400)    # 0.4 %: in the tolerance
+    assert (hs.DPE, "512x64") in hs.core(hs.points(*fake(dms=hs.DMODEL)), ts)
+    b, dpe = fake(dms=hs.DMODEL)
+    for dm in hs.DMODEL:
+        b[(hs.DPE, "512x64", dm)].update(tiles=10 * dm - 1000)               # the line is below 0 at d_model 0: stop
+    rows = hs.points(b, dpe)
+    assert raises(hs.core, rows, core_split(rows))
+
+
+def t_time_split_parts_and_bad_inputs():
+    p = time_split.split(128, 679, 3920, 4507)
+    assert (p["fill"], p["core"], p["drain"], p["cycles"]) == (679, 3241, 587, 4507), p
+    assert close(p["scores_per_cycle"], 128 * 128 / 3241)
+    assert time_split.split(1, 1, 2, 3)["core"] == 1                       # the smallest parts: one cycle each
+    for bad in ((128, 0, 10, 20), (128, 10, 10, 20), (128, 10, 20, 20), (128, 30, 20, 40), (0, 1, 2, 3),
+                (128, -1, 2, 3), (128, 1.0, 2, 3), (128, True, 2, 3), (128, 1, 2, None)):
+        assert raises(time_split.split, *bad), bad
+
+
+def t_time_split_of_the_models_adds_up_to_the_sweep():
+    for head, size, n, dm in ((hs.DSP, hs.NO_XBAR, 128, 128), (hs.DSP, hs.NO_XBAR, 512, 768),
+                              (hs.HYB, "64x64", 256, 192), (hs.HYB, "512x256", 128, 128), (hs.HYB, "512x128", 1024, 576)):
+        p = time_split.model_split(head, size, n, dm)
+        assert p["fill"] + p["core"] + p["drain"] == p["cycles"] == hs.cycles(head, size, n, dm, {}), (head, size, n)
+        assert p["fill"] > 0 and p["core"] > 0 and p["drain"] > 0, p       # at a short n the fill can be the largest
+    big = time_split.model_split(hs.DSP, hs.NO_XBAR, 2048, 128)            # the core is n^2 / 8 and more at Q = 8
+    assert 7.0 < big["scores_per_cycle"] <= 8.0, big
+
+
+def t_time_split_read_refuses_bad_tables():
+    head = "head,dpe_size,d_model,n,fill,core,drain,cycles,scores_per_cycle\n"
+    good = "DPE-based,128x64,128,128,679,3241,587,4507,5.0552\n"
+    f = TMP / "split_good.csv"
+    f.write_text(head + good)
+    assert time_split.read(f)[(hs.DPE, "128x64", 128, 128)]["drain"] == 587
+    for i, body in enumerate((good + good,                                          # two rows for a point
+                              "DPE-based,128x64,128,128,679,3241,586,4507,5.0\n",    # the parts do not add up
+                              "DPE-based,128x64,128,128,0,3920,587,4507,5.0\n",      # no fill
+                              "DPE-based,128x64,128,128,679,3241,587,x,5.0\n")):     # not a number
+        g = TMP / f"split_bad_{i}.csv"
+        g.write_text(head + body)
+        assert raises(time_split.read, g), body
 
 
 def t_the_plan_has_390_rows_once_each():

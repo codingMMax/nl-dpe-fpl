@@ -215,6 +215,83 @@ def break_even(xs: list, gains: list):
     return "never"
 
 
+def pair(a: dict, b: dict):
+    """The ADP of row a over the ADP of row b, as area x cycles x clock (exp.md section 4, D34): area = tiles a / tiles
+    b, cycles = cycles a / cycles b, clock = Fmax b / Fmax a, total = their product. None when a value is missing."""
+    if any(r[k] is None for r in (a, b) for k in ("tiles", "cycles", "fmax_mhz")):
+        return None
+    f = dict(area=a["tiles"] / b["tiles"], cycles=a["cycles"] / b["cycles"], clock=b["fmax_mhz"] / a["fmax_mhz"])
+    return dict(f, total=f["area"] * f["cycles"] * f["clock"])
+
+
+def effects(rows: list) -> list:
+    """The projection effect and the core effect of the gain of the DPE-based head (exp.md section 4, D34), for each
+    crossbar, d_model and n: proj = DSP-only over Hybrid R x 64 (only the projections differ), core = Hybrid R x 64
+    over DPE-based R x C (the attention core differs), each a dict of area, cycles, clock and total, or None with a
+    missing value. gain = proj total x core total = the gain of the point. A head missing from rows stops the
+    function, and so does a crossbar with no R x 64 crossbar in the plan."""
+    at = {(r["head"], r["dpe_size"], r["d_model"], r["n"]): r for r in rows}
+    out = []
+    for size in SIZES:
+        base = size.split("x")[0] + "x64"          # the crossbar with the same R and C = 64
+        if base not in SIZES:
+            raise ValueError(f"no crossbar {base} for the projection effect at {size}")
+        for dm in DMODEL:
+            for n in SEQ:
+                chain = ((DSP, NO_XBAR), (HYB, base), (DPE, size))
+                missing = [k for k in chain if (k[0], k[1], dm, n) not in at]
+                if missing:
+                    raise ValueError(f"no row for {missing} at d_model {dm}, n {n}")
+                d, h, e = (at[(hd, s, dm, n)] for hd, s in chain)
+                p, c = pair(d, h), pair(h, e)
+                gain = p["total"] * c["total"] if p and c else None
+                out.append(dict(dpe_size=size, base=base, d_model=dm, n=n, proj=p, core=c, gain=gain))
+    return out
+
+
+CORE_N = SEQ[-1]                                   # the attention core alone at the longest n (D33)
+CORE_TOL = 0.005                                   # its cycles must be the same at each d_model, to 0.5 %
+
+
+def fit_zero(xs: list, ys: list) -> float:
+    """The value at x = 0 of the least-squares line through the points (xs, ys): two or more distinct x values."""
+    if len(xs) != len(ys) or len(set(xs)) < 2:
+        raise ValueError(f"no line through {list(zip(xs, ys))}")
+    if not all(math.isfinite(v) for v in list(xs) + list(ys)):
+        raise ValueError(f"a value that is not finite in {list(zip(xs, ys))}")
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+    return my - b * mx
+
+
+def core(rows: list, ts: dict) -> dict:
+    """The attention core alone at n = CORE_N (exp.md section 4, D33), for each (head, crossbar): area (tiles, an
+    estimate: the head area at d_model = 0 from the line over its builds), fmax (MHz, the build at the first d_model),
+    cycles (the core part of the time split), gops and density (GOPS per 1,000 tiles). ts: (head, crossbar, d_model,
+    n) -> the time split (scripts/time_split.py). A head with fewer than two d_model builds with tiles, or with no
+    Fmax or no time split at the first d_model, is not in the dict. Core cycles that change with d_model, or an area
+    at or below 0, stop the function."""
+    pt = {(r["head"], r["dpe_size"], r["d_model"]): r for r in rows if r["n"] == CORE_N}
+    ops = flops(CORE_N, DMODEL[0], D)["dimm"]
+    out = {}
+    for head, size in SERIES:
+        have = [dm for dm in DMODEL if (head, size, dm) in pt and pt[(head, size, dm)]["tiles"] is not None]
+        cyc = [ts[(head, size, dm, CORE_N)]["core"] for dm in DMODEL if (head, size, dm, CORE_N) in ts]
+        if cyc and max(cyc) > min(cyc) * (1 + CORE_TOL):
+            raise ValueError(f"the core cycles of {head} {size} change with d_model ({min(cyc)} to {max(cyc)})")
+        first = pt.get((head, size, DMODEL[0]))
+        split = ts.get((head, size, DMODEL[0], CORE_N))
+        if len(have) < 2 or first is None or first["fmax_mhz"] is None or split is None:
+            continue
+        area = fit_zero(have, [pt[(head, size, dm)]["tiles"] for dm in have])
+        if not area > 0:
+            raise ValueError(f"the core area of {head} {size} is {area:.0f} tiles")
+        fmax, c = first["fmax_mhz"], split["core"]
+        gops = ops * fmax / c / 1e3                # operations x MHz / cycles = 10^6 operations/s; / 10^3 = GOPS
+        out[(head, size)] = dict(area=area, fmax=fmax, cycles=c, gops=gops, density=gops / area * 1e3)
+    return out
+
+
 def load() -> list:
     return points(builds(), dpe_cycles())
 

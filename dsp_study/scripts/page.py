@@ -3,16 +3,21 @@
 The page is the published artifact B7NRWjkF4TYCG8gq9gKWvw. This script writes two generated blocks into the file:
   <!-- gen:experiments -->   the experiment set and the definitions, in the header
   <!-- gen:head -->          the charts and the tables of the head with the output projection
-Data: results/attention_o_n2048.csv (the 78 builds at n = 2048, scripts/collect.py) and scripts/head_sweep.py (each
-point at each n: the gain over the DSP-only head, its seed range and its two parts). The other sections of the page
+Data: results/attention_o_n2048.csv (the 78 builds at n = 2048, scripts/collect.py), scripts/head_sweep.py (each
+point at each n: the gain over the DSP-only head, its seed range, its two parts, its projection and core effects)
+and results/time_split.csv (scripts/time_split.py: the core cycles of each point, for chart 5). The other sections of the page
 do not change. The DSP-only head is the baseline; the DPE-based and the Hybrid heads each get the same charts.
 Chart 1 (win map): one row for each crossbar, a map for each head; a cell for each d_model and n with the gain, in the
 colour of the head that is better. Chart 2 (one row for each crossbar): (a) the gain of each head against d_model, a
 band over n with the lines of n = 128 and 2048, and a ring where the DPE-based head becomes better; (b) the
 break-even map: the region of d_model and n where the DPE-based head is better, with the seed range and the six
 models. Chart 3: one row for each crossbar, a panel for each d_model;
-the FLOPs share behind, the throughput per area of the three heads in front. A value that a point does not have takes
-out only its own mark (or cell); the panel names it.
+the FLOPs share behind, the throughput per area of the three heads in front. Chart 4 (D36, D37): one row for each
+crossbar, a panel for n = 128 and n = 2048, d_model on the x axis; the normalized ADP (DSP-based = 1, log axis) of the
+projections, the attention core and the DPE-based head, each one ADP over another; below 1 shaded. Chart 5 (D33): the
+throughput density of the attention core alone (GOPS per 1k tiles at n = 2048) of each head against the crossbar.
+Charts 4 and 5 name the heads DPE-based, Hybrid-based and DSP-based (NAME45, D37).
+A value that a point does not have takes out only its own mark (or cell or bar); the panel names it.
 
   page.py                    writes the two blocks into results/dpe_vs_dsp.html
   page.py --adopt FILE       first makes results/dpe_vs_dsp.html from a saved copy of the published page (version 13)
@@ -33,11 +38,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import collect  # noqa: E402
 import head_sweep as hs  # noqa: E402
 import status  # noqa: E402
+import time_split  # noqa: E402
 
 PAGE = STUDY / "results" / "dpe_vs_dsp.html"
 DATE = "2026-11-20"                                # the day the last of the 78 builds at n = 2048 ended
 CLS = {hs.DSP: "dsp", hs.HYB: "hyb", hs.DPE: "dpe"}
 TAG = {hs.DSP: "DSP", hs.HYB: "Hybrid", hs.DPE: "DPE"}
+NAME45 = {hs.DSP: "DSP-based", hs.HYB: "Hybrid-based", hs.DPE: "DPE-based"}   # the head names of charts 4 and 5 (D37)
 MODULE = {hs.DSP: "dsp_attention_o", hs.HYB: "hybrid_attention_o", hs.DPE: "dpe_attention_o"}
 NA = "unavailable"
 RUN = "running"
@@ -148,6 +155,10 @@ def series_mark(x: float, y: float, cls: str, kind: str) -> str:
         return f'<rect class="mk {cls}" x="{x - 3.3:.1f}" y="{y - 3.3:.1f}" width="6.6" height="6.6"/>'
     if kind == "d":
         return f'<path class="mk {cls}" d="M{x:.1f},{y - 4.6:.1f}L{x + 4.6:.1f},{y:.1f}L{x:.1f},{y + 4.6:.1f}L{x - 4.6:.1f},{y:.1f}Z"/>'
+    if kind in ("u", "v"):                         # a triangle that points up or down
+        s = -1 if kind == "u" else 1
+        return (f'<path class="mk {cls}" d="M{x:.1f},{y + s * 4.8:.1f}L{x + 4.6:.1f},{y - s * 3.4:.1f}'
+                f'L{x - 4.6:.1f},{y - s * 3.4:.1f}Z"/>')
     raise ValueError(f"no mark of kind {kind!r}")
 
 
@@ -487,7 +498,278 @@ def chart_trend(rows: list) -> str:
     return f'<svg class="chart c" viewBox="0 0 1000 {height:.0f}" role="group" aria-label="{label}">{"".join(out)}</svg>'
 
 
-# ---- tables -----------------------------------------------------------------------------------------------------
+RATIOS = ((hs.DSP, "Hybrid ÷ DSP-only"), (hs.DPE, "Hybrid ÷ DPE-based"))   # the lines of the ratio figure (D50)
+
+
+def ratio_of(rows: list, ref: str, size: str, dm: int, n: int):
+    """The throughput per area of the Hybrid head over that of the head ref at one point (= ADP of ref ÷ ADP of
+    Hybrid), as head_sweep.pair: area (tiles ratio), cycles, clock (Fmax ratio), total. None with a missing value."""
+    at = {(p["head"], p["dpe_size"], p["d_model"], p["n"]): p for p in rows}
+    return hs.pair(at[(ref, hs.NO_XBAR if ref == hs.DSP else size, dm, n)], at[(hs.HYB, size, dm, n)])
+
+
+def chart_ratio(rows: list) -> str:
+    """The second figure of chart 3 (D50): the layout of chart_trend; for each panel, Hybrid ÷ DSP-only and Hybrid ÷
+    DPE-based against n, on a linear axis from 0 with one scale for each row, and a line at 1x. A point with no value
+    has no mark; a line with no value says so."""
+    out = []
+    for r, size in enumerate(hs.SIZES):
+        top, base = T_TOP + r * T_PITCH, T_BASE + r * T_PITCH
+        vals = {(ref, dm, n): ratio_of(rows, ref, size, dm, n) for ref, _ in RATIOS for dm in hs.DMODEL for n in hs.SEQ}
+        tks = ticks(max([v["total"] for v in vals.values() if v] + [1.0]))
+        yv = lambda v: base - (base - top) * v / tks[-1]          # noqa: E731
+        out.append(f'<text class="ttl" x="{X0:.0f}" y="{top - 26:.0f}">{times(size)}</text>')
+        out.append(ylabel(12, top, base, "Ratio (linear)"))
+        for c, dm in enumerate(hs.DMODEL):
+            xa = X0 + c * (T_W + T_GAP)
+            xb = xa + T_W
+            xs = [xa + 8 + i * (T_W - 16) / (len(hs.SEQ) - 1) for i in range(len(hs.SEQ))]
+            out.append(f'<text class="ttl" x="{xa:.0f}" y="{top - 8:.0f}">d_model {dm}</text>')
+            for t in tks:
+                out.append(f'<line class="grid" x1="{xa:.1f}" x2="{xb:.1f}" y1="{yv(t):.1f}" y2="{yv(t):.1f}"/>')
+                if c == 0:
+                    out.append(f'<text class="tk" x="{xa - 6:.1f}" y="{yv(t) + 3.5:.1f}" text-anchor="end">{t:g}×</text>')
+            out.append(f'<line class="one" x1="{xa:.1f}" x2="{xb:.1f}" y1="{yv(1):.1f}" y2="{yv(1):.1f}"/>'
+                       f'<line class="base" x1="{xa:.1f}" x2="{xb:.1f}" y1="{base:.1f}" y2="{base:.1f}"/>')
+            if c == 0:
+                out.append(f'<text class="tk" x="{xa - 6:.1f}" y="{base + 3.5:.1f}" text-anchor="end">0</text>')
+            out += [f'<text class="shp" x="{x:.1f}" y="{base + 15:.0f}" text-anchor="middle">{NTICK.get(n, n)}</text>'
+                    for x, n in zip(xs, hs.SEQ)]
+            out.append(xlabel(xa, xb, base + 31, "n"))
+            paths, mks, gone = [], [], []
+            for ref, name in RATIOS:
+                xy = []
+                for x, n in zip(xs, hs.SEQ):
+                    v = vals[(ref, dm, n)]
+                    if v is None:
+                        xy.append(None)
+                        continue
+                    y = yv(v["total"])
+                    xy.append((x, y))
+                    mks.append(point(x, y, [f"{name}: {v['total']:.2f}×",
+                                            f"tiles {v['area']:.2f} × cycles {v['cycles']:.2f} × Fmax {v['clock']:.2f}",
+                                            f"{shape(n, dm)} · {times(size)}"], series_mark(x, y, CLS[ref], KIND[ref])))
+                if any(xy):
+                    paths.append(f'<path class="tl {CLS[ref]}" d="{path_of(xy)}"/>')
+                else:
+                    gone.append(f"{name}: no value")
+            out += paths + mks + gone_words(xa, base - 6, gone)
+    label = ("The throughput per area of the Hybrid head over that of the DSP-only head and over that of the DPE-based "
+             "head, at each sequence length n, for each d_model and crossbar, on a linear axis")
+    height = T_BASE + (len(hs.SIZES) - 1) * T_PITCH + 40
+    return f'<svg class="chart c" viewBox="0 0 1000 {height:.0f}" role="group" aria-label="{label}">{"".join(out)}</svg>'
+
+
+def legend_ratio() -> str:
+    """The legend of the ratio figure (D50): each line with its formula, the 1x line, how to read the axis."""
+    items = [key_svg("dsp", '<path d="M14,0.4L18.6,5L14,9.6L9.4,5Z"/>') + "Hybrid ÷ DSP-only = ADP of DSP-only ÷ ADP of Hybrid",
+             key_svg("dpe", '<rect x="10.7" y="1.7" width="6.6" height="6.6"/>')
+             + "Hybrid ÷ DPE-based = ADP of DPE-based ÷ ADP of Hybrid",
+             '<i class="ln"></i>1×: the same', "Above 1: Hybrid is better. Linear axis, one scale for each row."]
+    return '<div class="legend">' + "".join(f"<span>{i}</span>" for i in items) + "</div>"
+
+
+# ---- chart 4: the projection win against the core loss (D35) -----------------------------------------------------
+E_TOP, E_H, E_PITCH = 52.0, 150.0, 250.0           # the plot area of the first row, its height, the row pitch
+E_NS = (hs.SEQ[0], hs.SEQ[-1])                     # a panel for each end of n; the table has each n
+E_GAP = 46.0                                       # the gap between the two panels
+E_W = (X1 - X0 - E_GAP) / len(E_NS)                # the width of a panel
+E_PAD = 24.0                                       # the space between the edge of a panel and the first d_model
+FACTORS = ("area", "cycles", "clock")              # an effect = area x cycles x Fmax ratio (the key "clock")
+LINES = ("proj", "core", "head")                   # the head last: its line is on top
+LINE_CLS = dict(proj="pw", core="cl", head="dpe net")
+LINE_KIND = dict(proj="v", core="u", head="s")
+LINE_NAME = dict(proj="Projections to crossbars", core="Attention core to crossbars", head=f"Both ({NAME45[hs.DPE]})")
+LINE_GONE = dict(proj="projections", core="attention core", head=NAME45[hs.DPE])
+
+
+def log_ticks(vlo: float, vhi: float) -> list:
+    """The ticks of a log axis from vlo to vhi: 1 and 3 times a power of ten."""
+    if not 0 < vlo < vhi < math.inf:               # also refuses NaN
+        raise ValueError(f"no log axis from {vlo} to {vhi}")
+    out, k = [], math.floor(math.log10(vlo))
+    while 10.0 ** k <= vhi:
+        out += [v for v in (round(10.0 ** k, 12), round(3 * 10.0 ** k, 12)) if vlo <= v <= vhi]
+        k += 1
+    return out
+
+
+def norm(e: dict) -> dict:
+    """The three lines of chart 4 at one point, in normalized ADP (the ADP over that of the DSP-based head, D36):
+    proj = 1 / the projection effect, core = 1 / the core effect, head = their product = 1 / the gain. Each is a dict
+    of tiles, cycles and fmax (each a ratio to the DSP-based head; ADP = tiles x cycles / fmax) and adp, or None
+    with a missing value."""
+    def inv(v):
+        return None if v is None else dict(tiles=1.0 / v["area"], cycles=1.0 / v["cycles"], fmax=v["clock"],
+                                           adp=1.0 / v["total"])
+    p, c = inv(e["proj"]), inv(e["core"])
+    h = None if p is None or c is None else {k: p[k] * c[k] for k in ("tiles", "cycles", "fmax", "adp")}
+    return dict(proj=p, core=c, head=h)
+
+
+def win_region(xy_w: list, xy_l: list) -> list:
+    """The polygons of the region where the line xy_w is above the line xy_l (smaller y on the screen), between points
+    next to each other where both lines have a point. A crossing between two points cuts the region at the crossing
+    of the two straight segments. Each polygon is a list of (x, y)."""
+    if len(xy_w) != len(xy_l):
+        raise ValueError("the two lines must have the same points")
+    out = []
+    for i in range(len(xy_w) - 1):
+        a, b, c, d = xy_w[i], xy_w[i + 1], xy_l[i], xy_l[i + 1]
+        if None in (a, b, c, d):
+            continue
+        da, db = c[1] - a[1], d[1] - b[1]           # above 0: the win line is above the loss line
+        if da >= 0 and db >= 0:
+            if da > 0 or db > 0:
+                out.append([a, b, d, c])
+        elif da > 0 or db > 0:
+            t = da / (da - db)
+            xc, yc = a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])
+            out.append([a, (xc, yc), c] if da > 0 else [(xc, yc), b, d])
+    return out
+
+
+def formula(e: dict, k: str) -> str:
+    """The line k of chart 4 at one point as one ADP over another, with the crossbars of the point (D37)."""
+    dsp, hyb, dpe = (NAME45[h] for h in (hs.DSP, hs.HYB, hs.DPE))
+    size, base = times(e["dpe_size"]), times(e["base"])
+    return dict(proj=f"ADP({hyb} {base}) ÷ ADP({dsp})", core=f"ADP({dpe} {size}) ÷ ADP({hyb} {base})",
+                head=f"ADP({dpe} {size}) ÷ ADP({dsp})")[k]
+
+
+def norm_lines(e: dict, k: str) -> list:
+    """The tooltip of one point of chart 4: the value, its formula, its tiles, cycles and Fmax ratios."""
+    v = norm(e)[k]
+    return [f"{LINE_NAME[k]}: {v['adp']:.3g}×", formula(e, k),
+            f"ratios: tiles {v['tiles']:.3g} × cycles {v['cycles']:.3g} ÷ Fmax {v['fmax']:.3g}",
+            f"d_model {e['d_model']} · n = {e['n']}"]
+
+
+def chart_effects(ef: list) -> str:
+    """One row for each crossbar, a panel for n = 128 and n = 2048, d_model on the x axis: the normalized ADP
+    (DSP-based = 1, log axis) of the projections, of the attention core and of the DPE-based head (formula), and the
+    region where the DPE-based head is below 1 (better) in a tint of its colour. A missing value takes
+    out only its own mark; the panel names it."""
+    have = [v["adp"] for e in ef for v in norm(e).values() if v is not None]
+    lo, hi = (min(have + [1.0]), max(have + [1.0]))
+    vlo, vhi = lo / 1.25, hi * 1.25
+    tks = log_ticks(vlo, vhi)
+    at = {(e["dpe_size"], e["d_model"], e["n"]): e for e in ef}
+    out = []
+    for r, size in enumerate(hs.SIZES):
+        top = E_TOP + r * E_PITCH
+        base = top + E_H
+        yv = lambda v: base - lg_frac(v, vlo, vhi) * (base - top)          # noqa: E731
+        out.append(f'<text class="hd" x="{X0:.0f}" y="{top - 30:.0f}">{times(size)}</text>')
+        out.append(ylabel(12, top, base, "Normalized ADP (DSP-based = 1, log)"))
+        for c, n in enumerate(E_NS):
+            xa = X0 + c * (E_W + E_GAP)
+            xb = xa + E_W
+            xs = [xa + E_PAD + i * (E_W - 2 * E_PAD) / (len(hs.DMODEL) - 1) for i in range(len(hs.DMODEL))]
+            out.append(f'<text class="ttl" x="{xa:.0f}" y="{top - 8:.0f}">n = {n}</text>')
+            for t in tks:
+                y = yv(t)
+                out.append(f'<line class="{"one" if t == 1 else "grid"}" x1="{xa:.1f}" x2="{xb:.1f}" y1="{y:.1f}" y2="{y:.1f}"/>')
+                if c == 0:
+                    out.append(f'<text class="tk" x="{xa - 6:.1f}" y="{y + 3.5:.1f}" text-anchor="end">{t:g}×</text>')
+            out.append(f'<line class="base" x1="{xa:.1f}" x2="{xb:.1f}" y1="{base:.1f}" y2="{base:.1f}"/>')
+            out += [f'<text class="shp" x="{x:.1f}" y="{base + 15:.0f}" text-anchor="middle">{dm}</text>'
+                    for x, dm in zip(xs, hs.DMODEL)]
+            out.append(f'<text class="axl" x="{(xa + xb) / 2:.0f}" y="{base + 31:.0f}" text-anchor="middle">d_model</text>')
+            xy = {k: [] for k in LINES}
+            mks, gone = [], []
+            for x, dm in zip(xs, hs.DMODEL):
+                e = at[(size, dm, n)]
+                nv = norm(e)
+                for k in LINES:
+                    if nv[k] is None:
+                        xy[k].append(None)
+                        gone.append(f"d_model {dm}: {LINE_GONE[k]} no value")
+                        continue
+                    y = yv(nv[k]["adp"])
+                    xy[k].append((x, y))
+                    mks.append(point(x, y, norm_lines(e, k), series_mark(x, y, LINE_CLS[k], LINE_KIND[k])))
+            one = [(x, yv(1.0)) for x in xs]                   # the DSP-based head: 1
+            out += [f'<path class="reg dpe wr" d="M{"L".join(f"{px:.1f},{py:.1f}" for px, py in poly)}Z"/>'
+                    for poly in win_region(one, xy["head"])]
+            out += [f'<path class="tl {LINE_CLS[k]}" d="{path_of(xy[k])}"/>' for k in LINES if any(xy[k])]
+            out += mks + gone_words(xa, top + 12, gone, 13.0)
+    label = ("For each crossbar, at n = 128 and n = 2048, against d_model: the normalized ADP (DSP-based = 1) of the "
+             "projections (Hybrid-based over DSP-based), the attention core (DPE-based over Hybrid-based) and the "
+             "DPE-based head (DPE-based over DSP-based), with the region where the DPE-based head is below 1 shaded")
+    height = E_TOP + (len(hs.SIZES) - 1) * E_PITCH + E_H + 40
+    return f'<svg class="chart c" viewBox="0 0 1000 {height:.0f}" role="group" aria-label="{label}">{"".join(out)}</svg>'
+
+
+# ---- chart 5: the throughput density of the attention core against the crossbar width (D33) ----------------------
+R_TOP, R_BASE, R_X0, R_X1 = 30.0, 250.0, 96.0, 900.0
+CORE_N = hs.CORE_N                                 # the core at the longest n: the start of the core is small
+CORE_OPS = hs.flops(CORE_N, hs.DMODEL[0], hs.D)["dimm"]
+
+
+def num2(v: float) -> str:
+    """A density on a bar: two digits."""
+    return f"{v:.0f}" if v >= 10 else f"{v:.1f}"
+
+
+def core_lines(head: str, size: str, v: dict) -> list:
+    """The tooltip of one core of chart 5."""
+    name = NAME45[head] if size == hs.NO_XBAR else f"{NAME45[head]} {times(size)}"
+    return [f"{v['density']:.1f} GOPS per 1k tiles", f"{name}: the attention core, n = {CORE_N}",
+            f"{v['gops']:.0f} GOPS: {CORE_OPS:,} operations in {v['cycles']:,} cycles at {v['fmax']:.1f} MHz",
+            f"core area {v['area']:,.0f} tiles (estimate)"]
+
+
+def bar_path(x: float, y: float, w: float, base: float, r: float = 3.0) -> str:
+    """A bar from the base up to y, with round corners at the top only."""
+    r = max(0.0, min(r, w / 2, base - y))
+    return (f"M{x:.1f},{base:.1f}V{y + r:.1f}Q{x:.1f},{y:.1f} {x + r:.1f},{y:.1f}H{x + w - r:.1f}"
+            f"Q{x + w:.1f},{y:.1f} {x + w:.1f},{y + r:.1f}V{base:.1f}Z")
+
+
+def chart_core(rows: list, ts: dict) -> str:
+    """One panel: for each crossbar, the throughput density of the attention core of the DPE-based head and of the
+    Hybrid-based head (DSP DIMMs with the same S and Q); the DSP-based core is a line (NAME45). A head with no value has no bar; the
+    chart names it."""
+    r = hs.core(rows, ts)
+    if not r:
+        raise ValueError(f"no attention core value: no point has a time split and an Fmax at n = {CORE_N}")
+    tks = ticks(max(v["density"] for v in r.values()))
+    vtop = tks[-1]
+    gw, bw = (R_X1 - R_X0) / len(hs.SIZES), 32.0
+    out = []
+    for t in [0.0] + tks:
+        y = y_lin(t, 0.0, vtop, R_TOP, R_BASE)
+        out.append(f'<line class="{"base" if t == 0 else "grid"}" x1="{R_X0:.1f}" x2="{R_X1:.1f}" y1="{y:.1f}" y2="{y:.1f}"/>'
+                   f'<text class="tk" x="{R_X0 - 6:.1f}" y="{y + 3.5:.1f}" text-anchor="end">{t:g}</text>')
+    out.append(ylabel(R_X0 - 44, R_TOP, R_BASE, "Throughput density (GOPS per 1k tiles)"))
+    ref = r.get((hs.DSP, hs.NO_XBAR))                # the DSP-based line behind the bars: a value label stays on top
+    if ref is not None:
+        y = y_lin(ref["density"], 0.0, vtop, R_TOP, R_BASE)
+        out.append(f'<g class="pt" tabindex="0" role="img" {tips(core_lines(hs.DSP, hs.NO_XBAR, ref))}>'
+                   f'<line class="hit" x1="{R_X0:.1f}" x2="{R_X1:.1f}" y1="{y:.1f}" y2="{y:.1f}"/>'
+                   f'<line class="ref dsp" x1="{R_X0:.1f}" x2="{R_X1:.1f}" y1="{y:.1f}" y2="{y:.1f}"/></g>'
+                   f'<text class="rl" x="{R_X1 + 6:.1f}" y="{y + 4:.1f}">{NAME45[hs.DSP]} {num2(ref["density"])}</text>')
+    for i, size in enumerate(hs.SIZES):
+        cx = R_X0 + (i + 0.5) * gw
+        for j, head in enumerate((hs.DPE, hs.HYB)):
+            x = cx - bw - 1 if j == 0 else cx + 1
+            v = r.get((head, size))
+            if v is None:
+                out.append(f'<text class="na" x="{x + bw / 2:.1f}" y="{R_BASE - 6:.1f}" text-anchor="middle">no value</text>')
+                continue
+            y = y_lin(v["density"], 0.0, vtop, R_TOP, R_BASE)
+            out.append(f'<g class="pt" tabindex="0" role="img" {tips(core_lines(head, size, v))}><path class="mk '
+                       f'{CLS[head]}" d="{bar_path(x, y, bw, R_BASE)}"/></g>'
+                       f'<text class="val" x="{x + bw / 2:.1f}" y="{y - 5:.1f}" text-anchor="middle">{num2(v["density"])}</text>')
+        out.append(f'<text class="shp" x="{cx:.1f}" y="{R_BASE + 16:.0f}" text-anchor="middle">{times(size)}</text>'
+                   f'<text class="tk" x="{cx:.1f}" y="{R_BASE + 30:.0f}" text-anchor="middle">C = {size.split("x")[1]}</text>')
+    out.append(xlabel(R_X0, R_X1, R_BASE + 50, "Crossbar R×C (C = columns)"))
+    label = (f"Throughput density of the attention core (QK, softmax and PV) at n = {CORE_N}, in GOPS per 1k "
+             "tiles, for each crossbar: the DPE-based head, the Hybrid-based head, and the DSP-based head as a line")
+    return f'<svg class="chart c" viewBox="0 0 1000 {R_BASE + 62:.0f}" role="group" aria-label="{label}">{"".join(out)}</svg>'
+
+
 def cell(v, f="{:,}", cls="", word=NA) -> str:
     if v is None or v == "":
         return f'<td class="z">{word}</td>'
@@ -496,9 +778,9 @@ def cell(v, f="{:,}", cls="", word=NA) -> str:
     return f'<td{cls}>{f.format(v)}</td>'
 
 
-def impl(head: str, module=True) -> str:
+def impl(head: str, module=True, tag=TAG) -> str:
     code = f"<code>{MODULE[head]}</code>" if module else ""
-    return f'<td class="l"><span class="v {CLS[head]}">{TAG[head]}</span>{code}</td>'
+    return f'<td class="l"><span class="v {CLS[head]}">{tag[head]}</span>{code}</td>'
 
 
 def xbar_cell(head: str, size: str) -> str:
@@ -572,6 +854,31 @@ def table_parts(rows: list) -> str:
     return "\n".join(out + ["</table></div>"])
 
 
+def table_effects(ef: list) -> str:
+    """The normalized ADP (DSP-based = 1) of the projections, the attention core and the DPE-based head at each
+    crossbar, d_model and n, with its tiles, Fmax and cycle ratios (the tiles and the Fmax are
+    the same at each n, D22)."""
+    at = {(e["dpe_size"], e["d_model"], e["n"]): e for e in ef}
+    out = ['<div class="scroll"><table>', "<thead><tr>", '<th class="l">d_model</th><th class="l">Crossbar</th>'
+           '<th class="l">Line</th><th>Tiles</th><th>Fmax</th>' + "".join(f"<th>Cycles n = {n}</th>" for n in hs.SEQ)
+           + "".join(f"<th>ADP n = {n}</th>" for n in hs.SEQ), "</tr></thead>"]
+    for dm in hs.DMODEL:
+        out.append("<tbody>")
+        lines = [(size, k) for size in hs.SIZES for k in LINES]
+        for i, (size, k) in enumerate(lines):
+            first = f'<td class="shape l" rowspan="{len(lines)}">{dm}</td>' if i == 0 else ""
+            v = [norm(at[(size, dm, n)])[k] for n in hs.SEQ]
+            first_v = next((x for x in v if x is not None), None)
+            tr = '<tr class="sum">' if k == "head" else "<tr>"
+            out.append(f'{tr}{first}<td class="l">{times(size)}</td><td class="l">{LINE_NAME[k]}</td>'
+                       + cell(None if first_v is None else first_v["tiles"], "{:.3g}×")
+                       + cell(None if first_v is None else first_v["fmax"], "{:.3g}×")
+                       + "".join(cell(None if x is None else x["cycles"], "{:.3g}×") for x in v)
+                       + "".join(cell(None if x is None else x["adp"], "{:.3g}×") for x in v) + "</tr>")
+        out.append("</tbody>")
+    return "\n".join(out + ["</table></div>"])
+
+
 # ---- the two blocks ---------------------------------------------------------------------------------------------
 def details(summary: str, body: str) -> str:
     return f'<details class="tbl"><summary>{summary}</summary>\n{body}\n</details>'
@@ -637,8 +944,59 @@ def legend_trend() -> str:
     return '<div class="legend">' + "".join(f"<span>{i}</span>" for i in items) + "</div>"
 
 
-def head_block(b: list, rows: list) -> str:
+def table_heads45() -> str:
+    """The three heads of chart 4 (D48): where the projections and the attention core run, and the crossbar."""
+    rows = [(hs.DSP, "DSPs", "DSP DIMMs, table softmax", "none"),
+            (hs.HYB, "crossbars", "DSP DIMMs, table softmax", "R×64 (the R of the row, C = 64)"),
+            (hs.DPE, "crossbars", "crossbar DIMMs, ACAM softmax", "R×C (the crossbar of the row)")]
+    out = ['<div class="scroll"><table>', '<thead><tr><th class="l">Head</th><th class="l">Projections</th>'
+           '<th class="l">Attention core</th><th class="l">Crossbar</th></tr></thead>', "<tbody>"]
+    out += [f'<tr><td class="l">{NAME45[h]}</td>' + "".join(f'<td class="l">{c}</td>' for c in r) + "</tr>"
+            for h, *r in rows]
+    return "\n".join(out + ["</tbody>", "</table></div>"])
+
+
+def legend_effects() -> str:
+    """The legend of chart 4 (D37, D48): each line with its short name and one head over another, the region, and
+    how to read a value."""
+    tri = lambda s: f'<path d="M14,{5 + s * 4.6:.1f}L18.4,{5 - s * 3.3:.1f}L9.6,{5 - s * 3.3:.1f}Z"/>'    # noqa: E731
+    dsp, hyb, dpe = (NAME45[h] for h in (hs.DSP, hs.HYB, hs.DPE))
+    items = [key_svg("pw", tri(1)) + f"{LINE_NAME['proj']}: {hyb} ÷ {dsp}",
+             key_svg("cl", tri(-1)) + f"{LINE_NAME['core']}: {dpe} ÷ {hyb}",
+             key_svg("dpe net", '<rect x="10.7" y="1.7" width="6.6" height="6.6"/>')
+             + f"{LINE_NAME['head']}: {dpe} ÷ {dsp} = green × pink",
+             f'<i class="sw reg dpe"></i>{dpe} below 1: better than {dsp}',
+             "Each value = ADP of one whole head ÷ ADP of another whole head. ADP = tiles × cycles ÷ Fmax. Below 1: "
+             "the change saves ADP. Above 1: the change costs ADP."]
+    return '<div class="legend">' + "".join(f"<span>{i}</span>" for i in items) + "</div>"
+
+
+def legend_core() -> str:
+    items = ['<i class="sw dpe"></i>DPE-based: crossbar DIMMs, ACAM softmax, S = C, Q = C/8',
+             '<i class="sw hyb"></i>Hybrid-based: DSP DIMMs, table softmax, S = C, Q = C/8 lanes',
+             key_svg("dsp dash", "") + "DSP-based: DSP DIMMs, table softmax, S = 64, Q = 8 lanes",
+             f"n = {CORE_N}; higher is better; the core area is an estimate (Definitions)"]
+    return '<div class="legend">' + "".join(f"<span>{i}</span>" for i in items) + "</div>"
+
+
+def table_core(rows: list, ts: dict) -> str:
+    """The attention core of each head at n = CORE_N: Q, Fmax, GOPS, core area and throughput density."""
+    r = hs.core(rows, ts)
+    out = ['<div class="scroll"><table>', "<thead><tr>", '<th class="l">Implementation</th><th class="l">Crossbar</th>'
+           "<th>Q (lanes)</th><th>Fmax (MHz)</th><th>GOPS</th><th>Core area (tiles, estimate)</th>"
+           "<th>GOPS per 1k tiles</th></tr></thead>", "<tbody>"]
+    for head, size in hs.SERIES:
+        v = r.get((head, size))
+        q = 8 if size == hs.NO_XBAR else int(size.split("x")[1]) // 8
+        vals = [None] * 4 if v is None else [v["fmax"], v["gops"], v["area"], v["density"]]
+        out.append("<tr>" + impl(head, module=False, tag=NAME45) + xbar_cell(head, size) + f"<td>{q}</td>"
+                   + "".join(cell(x, f) for x, f in zip(vals, ("{:.1f}", "{:.0f}", "{:,.0f}", "{:.1f}"))) + "</tr>")
+    return "\n".join(out + ["</tbody>", "</table></div>"])
+
+
+def head_block(b: list, rows: list, ts: dict) -> str:
     seq = f"n = {hs.SEQ[0]} to {hs.SEQ[-1]}"
+    ef = hs.effects(rows)
     return "\n".join([
         f"<h3>Gain over the DSP-only head at each d_model and n</h3>",
         figure(legend_map(), chart_map(rows)),
@@ -649,9 +1007,17 @@ def head_block(b: list, rows: list) -> str:
         details("Area part and time part of the gain", table_parts(rows)),
         f"<h3>FLOPs share and throughput per area at {seq}</h3>",
         figure(legend_trend(), chart_trend(rows)),
+        figure(legend_ratio(), chart_ratio(rows)),
         details(f"Throughput per area ({UNIT})", table_sweep(rows, "inf_s_tile", "{:.3g}", hs.SERIES)),
         details("Cycles", table_sweep(rows, "cycles", "{:,}", hs.SERIES)),
         details("DIMM share of the FLOPs", table_share()),
+        "<h3>Normalized ADP of DPE-based: projections and attention core</h3>",
+        table_heads45(),
+        figure(legend_effects(), chart_effects(ef)),
+        details("Normalized ADP at each point", table_effects(ef)),
+        "<h3>Attention core: throughput density against the crossbar width C</h3>",
+        figure(legend_core(), chart_core(rows, ts)),
+        details(f"The attention core at n = {CORE_N}", table_core(rows, ts)),
         details(f"The {len(b)} builds at n = {status.BUILD_NS[0]}", table_builds(b)),
     ])
 
@@ -702,6 +1068,18 @@ def experiments_block(b: list) -> str:
             "(Q, K, V, output) 8 × n × d_model × d_head. The softmax has no MAC.",
             "DSP-only head with output projection: one head for each d_model (S = 64, Q = 8). It is the reference at "
             "each crossbar.",
+            "Charts 4 and 5 name the heads DPE-based, Hybrid-based and DSP-based: the DPE-based, Hybrid and DSP-only "
+            "heads of the other charts.",
+            "Chart 4: each value = ADP of one whole head ÷ ADP of another whole head (the table above chart 4 gives "
+            "the heads). Projections to crossbars = Hybrid-based ÷ DSP-based: only the projections differ. Attention "
+            "core to crossbars = DPE-based ÷ Hybrid-based: the attention core differs; at C > 64 the projection "
+            "crossbars also change from R×64 to R×C. Both = DPE-based ÷ DSP-based = (Hybrid-based ÷ DSP-based) × "
+            "(DPE-based ÷ Hybrid-based) = 1 ÷ the gain. Each value = tiles ratio × cycles ratio ÷ Fmax ratio.",
+            f"Attention core alone, at n = {CORE_N}. Throughput = 4 × n² × d_head operations (QK<sup>T</sup> and PV) "
+            f"÷ the core time (core cycles ÷ the Fmax of the build at d_model {hs.DMODEL[0]}), in GOPS. Core cycles: "
+            "the first QK<sup>T</sup> job to the end of PV; projection work in that time counts as core. Core area (an "
+            "estimate): the head area at d_model = 0 on the least-squares line over the d_model builds of the head; "
+            "only the projections grow with d_model. Throughput density = GOPS ÷ core area, in GOPS per 1k tiles.",
             f"{NA.capitalize()}: the VTR build gave no result. No cycles: the legacy simulator has no record of the point."]
     if any(int(r["done"]) < len(status.SEEDS) for r in b):
         defs.append(f"{RUN.capitalize()}: a seed of the point, or of its DSP-only reference, runs; the values change.")
@@ -781,7 +1159,29 @@ svg.chart .pt:hover .dot, svg.chart .pt:focus-visible .dot { opacity: 1; }
 .key.hyb circle { fill: var(--c-hyb); }
 .key.dpe rect { fill: var(--c-dpe); }
 td.note { white-space: normal; min-width: 220px; color: var(--muted); font-size: 12.5px; }
+/* chart 4: the projections in categorical slot 6 (green), the attention core in slot 5 (magenta) and the DPE-based
+   head in the DPE blue, thicker, validated on all pairs in both modes; each line has its own mark (triangle down,
+   triangle up, square); the region below 1 of the head a tint of the DPE blue.
+   Chart 5: the DSP-based line dashed, with a wider hit line. */
+:root { --c-pw: #008300; --c-cl: #e87ba4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-pw: #0ca30c; --c-cl: #d55181; } }
+:root[data-theme="dark"] { --c-pw: #0ca30c; --c-cl: #d55181; }
+svg.chart .tl.pw, .key.pw line { stroke: var(--c-pw); }
+svg.chart .tl.cl, .key.cl line { stroke: var(--c-cl); }
+svg.chart .mk.pw, .key.pw path { fill: var(--c-pw); }
+svg.chart .mk.cl, .key.cl path { fill: var(--c-cl); }
+svg.chart .tl.net, .key.net line { stroke-width: 2.75; }
+svg.chart .reg.wr { stroke: color-mix(in srgb, var(--c-dpe) 18%, var(--bg)); stroke-width: 0.8; stroke-linejoin: round; }
+svg.chart .ref.dsp { stroke: var(--c-dsp); stroke-width: 2; stroke-dasharray: 6 4; }
+svg.chart .hit { stroke: transparent; stroke-width: 12; }
+svg.chart .pt:hover .ref, svg.chart .pt:focus-visible .ref { stroke-width: 3; }
+svg.chart text.axl { fill: var(--muted); font-size: 11px; }
 """
+
+
+def css_trend() -> str:
+    """The styles of the charts of the head."""
+    return CSS_TREND
 
 
 def style(text: str) -> str:
@@ -794,7 +1194,7 @@ def style(text: str) -> str:
         text = text.replace(end, f"{a}\n{z}\n{end}")
     if text.count(a) != 1 or text.count(z) != 1 or text.index(a) > text.index(z):
         raise ValueError(f"the page must have the markers {a} and {z} one time each, in this order")
-    return text[:text.index(a) + len(a)] + "\n" + CSS_TREND + text[text.index(z):]
+    return text[:text.index(a) + len(a)] + "\n" + css_trend() + text[text.index(z):]
 
 
 def adopt(saved: str) -> str:
@@ -829,6 +1229,7 @@ def main(argv=None) -> int:
     ap.add_argument("--adopt")
     ap.add_argument("--builds", default=str(hs.BUILDS), help="the builds file (default results/attention_o_n2048.csv)")
     ap.add_argument("--out", default=str(PAGE), help="the page to write (default results/dpe_vs_dsp.html)")
+    ap.add_argument("--split", default=str(time_split.CSV), help="the time split (default results/time_split.csv)")
     a = ap.parse_args(argv)
     out = Path(a.out)
     if a.adopt:
@@ -836,10 +1237,15 @@ def main(argv=None) -> int:
         print(f"adopted: {out}")
     b = read_builds(Path(a.builds))
     rows = hs.points(hs.builds(Path(a.builds)), hs.dpe_cycles())
+    ts = time_split.read(Path(a.split))
+    bad = [k for p in rows for k in [(p["head"], p["dpe_size"], p["d_model"], p["n"])]
+           if p["cycles"] is not None and (k not in ts or ts[k]["cycles"] != p["cycles"])]
+    if bad:
+        raise SystemExit(f"{a.split} does not match the cycles of the sweep at {bad[:4]}: run scripts/time_split.py")
     src = out if out.exists() else PAGE
     t = style(src.read_text(encoding="utf-8"))
     t = put(t, "experiments", experiments_block(b))
-    t = put(t, "head", head_block(b, rows))
+    t = put(t, "head", head_block(b, rows, ts))
     out.write_text(t, encoding="utf-8")
     marks = t.count('class="pt"')
     print(f"page: {out} ({len(t.encode()):,} bytes, {marks} chart marks; rows: "
